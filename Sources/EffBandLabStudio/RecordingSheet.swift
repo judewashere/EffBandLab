@@ -1,0 +1,357 @@
+import AVFoundation
+import SwiftUI
+
+private extension Ink {
+    static let recording = Color(rgb: 0xFF6370)
+    static let recordButton = Color(rgb: 0xC82D43)
+}
+
+private struct RecordStyle: ButtonStyle {
+    var transport = false
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: transport ? 13 : 14, weight: .semibold))
+            .lineLimit(1).foregroundStyle(.white)
+            .padding(.horizontal, transport ? 9 : 17)
+            #if os(iOS)
+            .frame(minHeight: 44)
+            #else
+            .frame(minHeight: transport ? 36 : 42)
+            #endif
+            .background(Ink.recordButton, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(Rectangle())
+            .opacity(enabled ? (configuration.isPressed ? 0.76 : 1) : 0.5)
+    }
+}
+
+struct RecordButton: View {
+    let studio: Studio
+    var transport = false
+
+    var body: some View {
+        Button { studio.presentRecording() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "record.circle").font(.system(size: transport ? 14 : 17, weight: .semibold))
+                Text("Record")
+            }
+        }
+        .buttonStyle(RecordStyle(transport: transport))
+        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityLabel("Record").accessibilityIdentifier("studio.record")
+        .help("Set up a microphone recording")
+    }
+}
+
+struct RecordingSheet: View {
+    let studio: Studio
+    @Bindable var session: Recording
+    @State private var confirmingDiscard = false
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: "mic.fill").foregroundStyle(Ink.recording)
+                Text(title).font(.system(size: 21, weight: .semibold, design: .rounded))
+                Spacer(minLength: 4)
+                if session.phase == .ready || session.phase == .authorizing || session.phase == .finding {
+                    Button("Cancel") { close() }
+                        .buttonStyle(.plain).foregroundStyle(Ink.sub)
+                        .frame(minHeight: 44).keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("record.cancel")
+                }
+            }.padding(.horizontal, 20).frame(height: 66)
+            Rule()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    TakeDisplay(session: session)
+                    if session.phase == .ready {
+                        microphonePicker
+                    } else if let active = session.activeMicrophone {
+                        let channels = session.interfaceChannels > 2 ? " · Inputs 1 & 2" : ""
+                        message(session.microphones.label(active) + channels, icon: "mic.fill", color: Ink.mint)
+                            .accessibilityIdentifier("record.microphone.active")
+                    }
+                    if let error = session.error {
+                        message(error, icon: "exclamationmark.triangle.fill", color: Ink.recording)
+                    }
+                    if let note = session.note {
+                        message(note, icon: "info.circle", color: Ink.cool)
+                    }
+                    if let track = session.backing {
+                        if session.phase == .ready || session.phase == .review {
+                            options(for: track)
+                        } else {
+                            Label(track.title, systemImage: session.playAlong ? "headphones" : "waveform")
+                                .lineLimit(1).foregroundStyle(Ink.sub)
+                        }
+                    }
+                    if session.phase == .ready {
+                        message("Recording starts only when you tap Start recording. Audio stays on this device.", icon: "lock.fill")
+                    } else if session.phase == .recording {
+                        message("Keep peaks below 0 dB to avoid clipping. Recording stops if you leave the app.",
+                                icon: "waveform")
+                    } else if session.phase == .review {
+                        if session.peak >= 1 {
+                            message("The input reached 0 dB. Listen for distortion before using the take.",
+                                    icon: "exclamationmark.triangle.fill", color: Ink.fire)
+                        } else if session.peak == 0 {
+                            message("This take is silent. Check the microphone and try again.",
+                                    icon: "exclamationmark.triangle.fill", color: Ink.fire)
+                        }
+                        message("Preview plays the mic alone. Use take applies your current mastering settings.",
+                                icon: "slider.horizontal.3")
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(20)
+            }.scrollBounceBehavior(.basedOnSize)
+            Rule()
+            actions.padding(.horizontal, 20).padding(.vertical, 16)
+        }
+        #if os(macOS)
+        .frame(width: 480, height: session.backing == nil ? 526 : 686)
+        #else
+        .presentationDetents([.large])
+        #endif
+        .foregroundStyle(Ink.text).tint(Ink.fire)
+        .background(Ink.background.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+        .interactiveDismissDisabled(session.phase != .ready)
+        .task {
+            session.refreshInputs()
+            while !Task.isCancelled {
+                session.poll()
+                let live = session.phase == .recording || session.playing
+                do { try await Task.sleep(for: .milliseconds(live ? 40 : 150)) } catch { break }
+            }
+        }
+        .onChange(of: phase) { _, next in if next == .background { session.interrupt() } }
+        #if os(iOS)
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification).receive(on: RunLoop.main)) { notification in
+            if let value = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+               AVAudioSession.InterruptionType(rawValue: value) == .began { session.interrupt() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { notification in
+            guard let value = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                  let reason = AVAudioSession.RouteChangeReason(rawValue: value) else { return }
+            if reason == .oldDeviceUnavailable || reason == .newDeviceAvailable || session.phase == .recording {
+                session.routeChanged(disconnected: reason == .oldDeviceUnavailable)
+            }
+        }
+        #endif
+        .onDisappear { session.discard() }
+    }
+
+    private var title: String {
+        switch session.phase {
+        case .ready, .finding, .authorizing: "Record audio"
+        case .recording: "Recording"
+        case .finishing: "Preparing take"
+        case .review, .applying: "Review take"
+        }
+    }
+
+    private func message(_ text: String, icon: String, color: Color = Ink.sub) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: icon).frame(width: 16)
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }.font(.system(size: 13)).foregroundStyle(color)
+    }
+
+    private var microphonePicker: some View {
+        let list = session.microphones
+        let selected = session.selectedMicrophone
+        let systemName = list.input(list.defaultID).map { "System default · " + list.label($0) } ?? "System default"
+        let name = selected.map { list.label($0) } ?? systemName
+        let refresh = session.requiresDiscoveryAccess && !session.searched ? "Find microphones" : "Refresh"
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text("Microphone").font(.system(size: 14, weight: .semibold))
+                Spacer(minLength: 0)
+                Button { session.findMicrophones() } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "arrow.clockwise")
+                        Text(refresh)
+                    }.frame(minHeight: 32).contentShape(Rectangle())
+                }.buttonStyle(.plain).font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Ink.cool).accessibilityIdentifier("record.devices.refresh")
+            }
+            Menu {
+                Picker("Microphone", selection: Binding<String?>(get: { session.selectedMicrophone?.id },
+                                                                  set: { session.selectMicrophone($0) })) {
+                    Text(systemName).tag(String?.none)
+                    if let selected, list.input(selected.id) == nil {
+                        Text(session.selectionMissing ? "\(selected.name) · Disconnected" : selected.label)
+                            .tag(Optional(selected.id)).disabled(true)
+                    }
+                    ForEach(list.inputs) { input in Text(list.label(input)).tag(Optional(input.id)) }
+                }
+            } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: "mic.fill").foregroundStyle(session.selectionMissing ? Ink.recording : Ink.mint)
+                    Text(name).lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.up.chevron.down").foregroundStyle(Ink.sub)
+                }.font(.system(size: 14, weight: .medium)).padding(.horizontal, 12)
+                    .frame(minHeight: 44).background(Ink.raised, in: RoundedRectangle(cornerRadius: 10))
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+            .accessibilityLabel("Microphone").accessibilityValue(name).accessibilityIdentifier("record.microphone")
+            if session.selectionMissing {
+                message("Disconnected. Reconnect this microphone or choose another input.",
+                        icon: "exclamationmark.triangle.fill", color: Ink.recording)
+            } else if session.requiresDiscoveryAccess && !session.searched {
+                Text(selected == nil
+                     ? "Find microphones requests access to list connected inputs without recording."
+                     : "Start recording checks this microphone first. Find microphones requests access to list inputs.")
+                    .font(.system(size: 12)).foregroundStyle(Ink.sub).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func options(for track: Track) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(track.title, systemImage: "waveform")
+                .font(.system(size: 14, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+            Picker("Use recording as", selection: $session.overdub) {
+                Text("New track").tag(false)
+                Text("Overdub").tag(true)
+            }.pickerStyle(.segmented).labelsHidden()
+            Text(session.overdub ? "Layer your take over the current track. You can undo the last take."
+                 : "Replace the current track and clear its reference. You can undo the last take.")
+                .font(.system(size: 13)).foregroundStyle(Ink.sub)
+                .fixedSize(horizontal: false, vertical: true)
+            if session.phase == .ready {
+                Toggle(studio.original ? "Play along with original" : "Play along with current mix", isOn: $session.playAlong)
+                    .toggleStyle(.switch).font(.system(size: 14, weight: .medium))
+                if session.playAlong {
+                    message("Use headphones to keep the backing out of the microphone.", icon: "headphones", color: Ink.cool)
+                }
+            }
+            if session.playhead > 0 && (session.overdub || session.playAlong) {
+                if session.phase == .ready || !session.playAlong {
+                    Picker("Start at", selection: $session.fromPlayhead) {
+                        Text("Beginning").tag(false)
+                        Text("Playhead \(Display.time(session.playhead, fraction: true))").tag(true)
+                    }.pickerStyle(.segmented).labelsHidden()
+                } else if session.overdub {
+                    message("Starts at \(Display.time(session.startTime, fraction: true))", icon: "play.fill")
+                }
+            }
+            if session.phase == .review && session.overdub {
+                Fader(title: "Take level", value: $session.levelDB, range: -24...12, step: 0.5)
+            }
+        }.padding(14).panel()
+    }
+
+    @ViewBuilder private var actions: some View {
+        switch session.phase {
+        case .ready:
+            Button { session.start() } label: {
+                Label("Start recording", systemImage: "record.circle").frame(maxWidth: .infinity)
+            }.buttonStyle(RecordStyle()).accessibilityIdentifier("record.start")
+                .disabled(session.selectionMissing)
+        case .recording:
+            Button { session.stop() } label: {
+                Label("Stop recording", systemImage: "stop.fill").frame(maxWidth: .infinity)
+            }.buttonStyle(RecordStyle()).accessibilityIdentifier("record.stop")
+        case .review:
+            HStack(spacing: 9) {
+                Button("Discard", role: .destructive) { confirmingDiscard = true }
+                    .buttonStyle(.plain).font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Ink.recording).frame(minHeight: 44)
+                    .accessibilityIdentifier("record.discard")
+                    .confirmationDialog("Discard this take?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
+                        Button("Discard take", role: .destructive) { close() }
+                        Button("Cancel", role: .cancel) {}
+                    } message: { Text("The current track will stay unchanged.") }
+                Spacer(minLength: 0)
+                Button { session.playPreview() } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: session.playing ? "stop.fill" : "play.fill")
+                        Text(session.playing ? "Stop" : "Preview")
+                    }
+                }.buttonStyle(ActionButton(compact: true)).fixedSize(horizontal: true, vertical: false)
+                    .accessibilityIdentifier("record.preview")
+                Button("Use take") { session.use(in: studio) }
+                    .buttonStyle(ActionButton(primary: true, compact: true)).fixedSize(horizontal: true, vertical: false)
+                    .accessibilityIdentifier("record.use")
+            }
+        case .finding, .authorizing, .finishing, .applying:
+            HStack(spacing: 10) {
+                ProgressView().controlSize(.small)
+                Text(session.phase == .finding ? "Finding microphones" : session.phase == .authorizing ? "Waiting for microphone access" :
+                        (session.phase == .applying ? "Processing audio" : "Preparing preview"))
+                    .font(.system(size: 14, weight: .medium))
+            }.frame(minHeight: 44)
+        }
+    }
+
+    private func close() {
+        session.discard()
+        studio.recording = nil
+    }
+}
+
+/// History contains measured block peaks during capture. The review plot
+/// instead uses the finished sample envelope of the entire take.
+private struct TakeDisplay: View {
+    let session: Recording
+    private var live: Bool { session.phase == .recording }
+    private var peak: String { (session.peak == 0 ? "—" : Display.number(20 * log10(Double(session.peak)))) + " dB" }
+    private var stamp: String {
+        let ticks = Int((session.playing ? session.previewPosition : session.elapsed) * 100)
+        return String(format: "%02d:%02d.%02d", ticks / 6000, ticks / 100 % 60, ticks % 100)
+    }
+
+    var body: some View {
+        VStack(spacing: 13) {
+            HStack {
+                HStack(spacing: 6) {
+                    Circle().fill(live ? Ink.recording : Ink.sub).frame(width: 8, height: 8)
+                    Text(live ? "LIVE" : (session.take == nil ? "MIC OFF" : "TAKE"))
+                        .font(.system(size: 11, weight: .bold)).tracking(1.1)
+                }.foregroundStyle(live ? Ink.recording : Ink.sub)
+                Spacer()
+                Text(stamp).readout(27).minimumScaleFactor(0.7).lineLimit(1)
+            }
+            let measurement = session.take?.source
+            let history = session.history
+            let progress = session.elapsed > 0 ? session.previewPosition / session.elapsed : 0
+            let color = live ? Ink.recording : Ink.cool
+            Canvas { context, size in
+                let count = max(1, Int(size.width / 3.5))
+                let spacing = size.width / CGFloat(count)
+                let mid = size.height / 2
+                for index in 0..<count {
+                    let value: Float
+                    if let measurement {
+                        let n = measurement.mins.count
+                        let range = (index * n / count)..<((index + 1) * n / count)
+                        value = max(abs(measurement.mins[range].min() ?? 0), abs(measurement.maxs[range].max() ?? 0))
+                    } else {
+                        let slot = history.count - count + index
+                        value = history.indices.contains(slot) ? history[slot] : 0
+                    }
+                    let h = max(1, min(mid - 1, sqrt(CGFloat(value)) * mid))
+                    let x = (CGFloat(index) + 0.5) * spacing
+                    let bar = CGRect(x: x - 1, y: mid - h, width: 2, height: h * 2)
+                    let tint = value >= 1 ? Ink.recording : (value > 0 ? color : Ink.line)
+                    context.fill(Path(roundedRect: bar, cornerRadius: 1), with: .color(x < size.width * progress ? Ink.fire : tint))
+                }
+            }.frame(height: 58).accessibilityHidden(true)
+            HStack {
+                if let take = session.take {
+                    Text(Display.rate(take.rate) + (take.channels == 1 ? " · Mono" : " · Stereo"))
+                } else {
+                    Text(session.limit > 0 ? "Limit \(Display.time(session.limit))" : "Input level")
+                }
+                Spacer()
+                Text("Peak \(peak)").monospacedDigit().foregroundStyle(session.peak >= 1 ? Ink.recording : Ink.sub)
+            }.font(.system(size: 12, weight: .medium)).foregroundStyle(Ink.sub)
+        }.padding(16).panel()
+    }
+}

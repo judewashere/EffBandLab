@@ -1,0 +1,692 @@
+:root {
+  color-scheme: dark;
+  --bg: #121315;
+  --panel: #1d1e21;
+  --well: #151618;
+  --raised: #2c2d31;
+  --line: #333438;
+  --muted: #adb0ba;
+  --ink: #f5f4f1;
+  --fire: #ff7948;
+  --blue: #77b9f3;
+  --signal: var(--fire);
+  --mono: ui-monospace, "SFMono-Regular", "Cascadia Code", "Liberation Mono", monospace;
+  --edge: clamp(14px, 1.85vw, 26px);
+  --rail: max(var(--edge), min(10vw - 76px, 80px));
+  --bar: 67px;
+  scroll-padding-top: calc(var(--bar) + 12px + env(safe-area-inset-top));
+  --gap: clamp(12px, 1.15vw, 16px);
+  --radius: 16px;
+  font: 500 14px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+* { box-sizing: border-box }
+body, h1, h2, h3, p { margin: 0 }
+body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
+[hidden], .symbols { display: none !important }
+svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0 }
+.solid { stroke: none; fill: currentColor }
+input, select, button { font: inherit; margin: 0; accent-color: var(--fire); color: inherit; min-width: 0 }
+button, select, input[type=checkbox], input[type=range] { cursor: pointer; touch-action: manipulation }
+button {
+  border: 0;
+  border-radius: 10px;
+  background: var(--raised);
+  padding: 0 16px;
+  height: 42px;
+  font-weight: 650;
+  letter-spacing: -.015em;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  -webkit-tap-highlight-color: transparent;
+  transition: color .14s, background-color .14s, box-shadow .14s, transform .14s;
+}
+button.primary { background: var(--fire); color: #1c100b }
+button.plain { color: var(--muted); background: transparent; padding: 0 6px }
+button:disabled { cursor: default; opacity: .45 }
+button:enabled:active { transform: scale(.98) }
+input:disabled { cursor: default }
+:focus-visible { outline: 2px solid var(--fire); outline-offset: 3px }
+.skip { position: fixed; z-index: 4; left: max(var(--rail), 50vw - 656px); top: calc(10px + env(safe-area-inset-top)); transform: translateY(-160%); padding: 12px 16px; border-radius: 8px; background: var(--raised); color: var(--ink) }
+.skip:focus { transform: none }
+@media (hover:hover) {
+  button:enabled:hover { background-color: #38393e }
+  button.primary:enabled:hover { background-color: #ff9069 }
+  button.plain:enabled:hover { color: var(--ink); background-color: #ffffff08 }
+  #profiles button:enabled[aria-pressed=false]:hover { background-color: var(--raised) }
+  .fader input:enabled:hover { --knob: var(--fire) }
+}
+h1 { font-size: 20px; letter-spacing: -.035em; font-weight: 700 }
+h2, .groupLabel, #profileCount { color: var(--muted); font-size: 11px; font-weight: 770; text-transform: uppercase; letter-spacing: .15em }
+h3 { font-size: 14px; font-weight: 670; letter-spacing: -.015em }
+p { color: var(--muted); font-size: 13px }
+.bar { border-bottom: 1px solid #ffffff17; position: fixed; inset: 0 0 auto; background: var(--bg); z-index: 3;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left) }
+.container { max-width: 1312px; width: calc(100% - 2 * var(--rail)); margin: auto }
+#workspace { padding-top: var(--bar); min-height: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) }
+noscript { display: block; margin-top: var(--bar) }
+.toolbar, .brand, .row, .reference, .refName, .refActions, .actions { display: flex; align-items: center }
+.toolbar { height: calc(var(--bar) - 1px); gap: 12px }
+.brand { gap: 10px; font-size: 21px; font-weight: 800; letter-spacing: -.04em; line-height: 1 }
+.brand svg { width: 34px; height: 32px; color: var(--fire) }
+.workspace { margin-left: 5px; padding-left: 16px; border-left: 1px solid var(--line); color: var(--muted); font-size: 15px; font-weight: 580; letter-spacing: -.018em }
+.spacer { flex: 1 }
+#progress { height: 2px; position: absolute; bottom: -1px; left: 0; background: var(--fire); transition: width .18s }
+#alerts { display: grid; place-items: center; gap: 8px; position: fixed; pointer-events: none; inset: auto 16px max(16px,env(safe-area-inset-bottom)); z-index: 3 }
+#message, #activity { max-width: min(560px,100%); border-radius: 12px; background: #2c2d31f8; box-shadow: 0 8px 36px #0006; padding: 10px 14px; border: 1px solid #ffffff25; font-size: 13px }
+#activity:empty { display: none }
+#message { display: flex; align-items: center; gap: 12px; border-color: #ff794857; pointer-events: auto; overflow-wrap: anywhere }
+#dismiss { height: 28px }
+#studio {
+  display: grid;
+  grid-template-columns: clamp(242px,22.7vw,292px) minmax(0,1fr);
+  grid-template-areas: "profiles monitor" "profiles readings" "profiles tools" "profiles deck";
+  padding-block: var(--edge);
+  gap: var(--gap) clamp(14px,1.55vw,22px);
+}
+.panel { border-radius: var(--radius); border: 1px solid var(--line); min-width: 0; background: var(--panel) }
+.monitor { grid-area: monitor; min-height: clamp(284px,36vh,360px); display: flex; flex-direction: column }
+.monitor.empty { background: var(--well); border-style: dashed }
+body.drag .monitor { border-color: var(--fire); box-shadow: inset 0 0 0 1px var(--fire); background: #261e1a }
+#drop { flex: 1; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden }
+.fringe { position: absolute; left: 0; width: min(33%,(100% - 268px)/2); height: 76%; color: var(--fire); stroke: none; stroke-linecap: butt }
+.fringe:last-child { right: 0; left: auto; transform: scale(-1,-1) }
+.import { display: flex; align-items: center; flex-direction: column; gap: 8px }
+.import h1 { font-size: clamp(24px,2.2vw,29px); letter-spacing: -.045em }
+.touchPrompt { display: none }
+@media (hover: none), (max-width: 660px) {
+  .touchPrompt { display: inline }
+  .dropPrompt { display: none }
+}
+.startActions { margin-top: 9px; display: flex; gap: 10px; align-items: center }
+.startActions button, button.recordAction { min-height: 44px }
+button.recordAction { background: #ff6876; color: #270911; gap: 8px }
+button.recordAction span { width: 12px; height: 12px; background: currentColor; border-radius: 50% }
+button.recordAction:enabled:hover { background-color: #ff8a95 }
+#recordPlayer { padding-inline: 13px }
+.transport { flex-wrap: wrap }
+@media (max-width: 375px) {
+  #player { position: relative }
+  #player .levels { align-self: flex-start; padding-bottom: 20px }
+  #player #time { position: absolute; top: 46px; right: 13px; font-size: 13px }
+  #player .playback { justify-content: space-between }
+  .startActions button { padding-inline: 12px }
+}
+.demos { display: flex; align-items: center; gap: 5px }
+.demos button { height: 44px; font-size: 13px; font-weight: 540; gap: 5px }
+.demos::before { content: ""; width: 1px; height: 14px; background: var(--line) }
+.demos #vocal { order: -1; color: var(--ink) }
+#vocal svg { width: 16px; height: 16px; color: var(--fire) }
+#player { display: flex; flex: 1; flex-direction: column; padding: 17px 19px 18px; gap: 13px }
+.monitor.isOriginal { --signal: var(--blue) }
+.track, .transport, .playback, .compare, .segment, .compare label, .toggle { display: flex; align-items: center }
+.track, .transport, .row, .reference { justify-content: space-between; gap: 12px }
+.description, .refName, .refName div { min-width: 0 }
+.description { position: relative; min-height: 44px; display: flex; flex-direction: column; justify-content: center }
+.trackName { display: flex; gap: 6px; align-items: center }
+.trackName svg { width: 14px; height: 14px; color: var(--muted) }
+#trackChoice { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0 }
+.description:focus-within { outline: 2px solid var(--fire); outline-offset: 3px; border-radius: 5px }
+.description:hover .trackName svg { color: var(--fire) }
+#title, #metadata, #refName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#metadata { margin-top: 2px; font-size: 12px; font-variant-numeric: tabular-nums }
+.levels { font: 600 9px var(--mono); width: clamp(74px,11vw,148px); color: var(--muted); flex-shrink: 0 }
+.levels div { display: flex; align-items: center; gap: 6px; margin: 4px 0 }
+.levels span { flex: 1; background-color: #ffffff24; height: 7px; mask-image: repeating-linear-gradient(to right,black 0 3px, transparent 3px 4px); -webkit-mask-image: repeating-linear-gradient(to right,black 0 3px, transparent 3px 4px) }
+.levels i { display: block; width: 0; height: 100%; background-color: var(--signal) }
+.timeline { flex: 1; display: flex; flex-direction: column; gap: 6px }
+.wave { flex: 1; color: var(--signal); position: relative; min-height: 118px; background: repeating-linear-gradient(to bottom,#ffffff17 0 1px,transparent 1px 25%); border-bottom: 1px solid #ffffff17 }
+.wave svg { width: 100%; height: 100%; position: absolute; stroke: none; stroke-linecap: butt }
+#needle { width: 1.5px; background: var(--ink); position: absolute; inset: 0 auto 0 0; transform: translateX(-50%) }
+#needle::before { content: ""; position: absolute; left: -4px; border: 5px solid transparent; border-top: 7px solid var(--ink) }
+#seek { position: absolute; width: 100%; height: 100%; opacity: 0; cursor: col-resize; inset: 0; touch-action: pan-y; appearance: none; -webkit-appearance: none }
+#seek::-webkit-slider-thumb { -webkit-appearance: none; width: 1px; height: 1px }
+#seek::-moz-range-thumb { width: 1px; border: none }
+.wave:has(:focus-visible) { outline: 2px solid var(--fire); outline-offset: 4px }
+#ticks, #frequencies, #scale { display: flex; justify-content: space-between; color: var(--muted); font: 550 10px/1.2 var(--mono) }
+.playback { gap: 10px }
+#rewind { color: var(--ink) }
+#play { width: 44px; height: 44px; border-radius: 50%; padding: 0 }
+#play svg, #loop svg { width: 20px; height: 20px }
+#loop[aria-pressed=true], #eq[aria-pressed=true] svg { color: var(--fire) }
+#time { margin-left: 4px; font: 650 16px var(--mono) }
+.compare { gap: 16px; font-size: 12px; font-weight: 600 }
+.segment { border-radius: 10px; background: var(--well); padding: 3px }
+.segment button { height: 30px; min-width: 69px; padding: 0 11px; border-radius: 7px; background: transparent; color: var(--muted) }
+.segment [aria-pressed=true] { background-color: var(--raised); color: var(--signal) }
+.compare label, .toggle { cursor: pointer; gap: 7px; min-height: 30px }
+.readings { grid-area: readings; padding: 12px 0; display: grid; grid-template-columns: repeat(5,1fr); align-items: center }
+.readings div { display: grid; gap: 4px; padding-left: clamp(10px,1.2vw,16px); font-size: 11px; line-height: 1.2; color: var(--muted); font-weight: 580 }
+.readings div + div { border-left: 1px solid var(--line) }
+.readings strong { font-size: 10px; font-weight: 600; white-space: nowrap }
+.readings strong span { font: 650 14px var(--mono); color: var(--ink) }
+.profiles { grid-area: profiles; display: flex; flex-direction: column; gap: 12px; padding: 25px 23px 17px }
+#profileCount { font-family: var(--mono); font-size: 11px; letter-spacing: 0 }
+#profiles { flex: 1; margin: 0 -12px; display: grid; grid-template-rows: repeat(8,1fr); gap: 3px }
+#profiles button { text-align: left; justify-content: flex-start; min-height: 46px; height: auto; background: transparent; border: 1px solid transparent; padding: 0 11px; font-size: 15px; font-weight: 620 }
+#profiles [aria-pressed=true] { color: var(--fire); background: #ff79481c; border-color: #ff794874 }
+.glyph { width: 39px; height: 25px; stroke-width: 1.8; color: var(--muted); stroke-linecap: butt }
+#profiles [aria-pressed=true] .glyph, #miniCurve .glyph { color: var(--fire) }
+#profiles .checked { visibility: hidden; width: 15px; height: 15px; margin-left: auto; color: var(--well); background-color: var(--fire); border-radius: 50%; stroke-width: 2.6 }
+#profiles [aria-pressed=true] .checked { visibility: visible }
+.mobileProfile { display: none; align-items: center; color: var(--ink); gap: 6px }
+#picker { height: 36px; background: var(--raised); border: 0; border-radius: 8px; padding-left: 8px; font-weight: 650; font-size: 14px }
+#blurb { border-top: 1px solid var(--line); padding-top: 11px; min-height: 53px }
+.fader { --knob: var(--ink); display: grid; grid-template-columns: 1fr auto; align-items: center; font-weight: 630; font-size: 13px; min-width: 0; gap: 1px; color: var(--ink) }
+.fader output { font: 600 12px var(--mono); color: var(--fire); white-space: nowrap }
+.fader:has(:disabled) output { color: var(--muted) }
+.fader input {
+  --a: min(var(--pos),var(--center));
+  --b: max(var(--pos),var(--center));
+  --track: #ffffff24;
+  grid-column: 1/-1;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 24px;
+  background: linear-gradient(to right,var(--track) var(--a),var(--fire) var(--a) var(--b),var(--track) var(--b)) center / 100% 4px no-repeat;
+  border-radius: 4px;
+  touch-action: pan-y;
+}
+.fader input:disabled { opacity: .34 }
+.fader input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; background: var(--knob); border-radius: 50%; box-shadow: 0 2px 5px #0005 }
+.fader input::-moz-range-thumb { width: 14px; height: 14px; background: var(--knob); border-radius: 50%; border: 0; box-shadow: 0 2px 5px #0005 }
+.tone { padding: 10px 19px 13px }
+#eq { font-size: 12px; height: 32px; gap: 6px; margin-right: -5px }
+#eq[aria-pressed=true] { color: var(--ink) }
+#eq svg { height: 14px; width: 14px }
+.controls { display: grid; grid-template-areas: "chart gain" "bands bands"; grid-template-columns: minmax(0,1fr) minmax(184px,28%); gap: 12px 22px; margin-top: 5px; align-items: stretch }
+.chart { grid-area: chart; position: relative; color: var(--fire); background: var(--well); border-radius: 9px; min-height: 110px }
+.graph { position: absolute; inset: 15px 44px 26px 14px }
+.graph svg { width: 100%; height: 100%; overflow: visible; stroke: none }
+#grid, #zero, #curve { vector-effect: non-scaling-stroke; stroke-width: 1; stroke: #ffffff12 }
+#zero { stroke: #ffffff2a }
+#curve { stroke-width: 2; stroke: currentColor }
+#scale { position: absolute; right: -33px; top: -5px; bottom: -6px; flex-direction: column; text-align: right }
+#frequencies { position: absolute; left: 0; right: 0; bottom: -20px; height: 12px }
+#frequencies span { position: absolute; transform: translateX(-50%) }
+.gain { grid-area: gain; display: grid; gap: 4px }
+.gain .fader { font-size: 12px }
+.toggle { gap: 9px; min-height: 23px; font-size: 12px; font-weight: 600; color: var(--muted) }
+#auto_gain { appearance: none; -webkit-appearance: none; width: 32px; height: 18px; border-radius: 14px; background: #666872; padding: 2px }
+#auto_gain::before { display: block; content: ""; width: 14px; height: 14px; border-radius: 50%; background-color: var(--bg); transition: transform .15s }
+#auto_gain:checked { background-color: var(--fire) }
+#auto_gain:checked::before { transform: translateX(14px) }
+.bands { grid-area: bands; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 22px; border-top: 1px solid var(--line); padding-top: 12px }
+.reference { padding: 14px 19px }
+.refName, .refActions { gap: 9px }
+#refName { display: block; font-size: 14px; font-weight: 670; letter-spacing: -.015em }
+.refName svg { color: var(--muted) }
+.reference button { height: 34px; font-size: 12px; padding: 0 13px }
+#remove { padding: 0 5px }
+#amountControl { flex: 0 0 24%; min-width: 116px }
+.reference:has(#amountControl:not([hidden])) p { display: none }
+html:has(dialog[open]) { overflow: hidden }
+dialog { width: min(430px,100% - 32px); border: 1px solid #ffffff20; padding: 24px; border-radius: 18px; background: var(--panel); color: var(--ink); box-shadow: 0 20px 100px #0006; overscroll-behavior: contain }
+dialog::backdrop { background-color: #0009; backdrop-filter: blur(7px) }
+dialog p { margin-top: 4px }
+dialog label { display: block; margin-top: 20px; font-size: 13px; font-weight: 650 }
+dialog input, dialog select { width: 100%; min-width: 0; display: block; border: 1px solid #ffffff26; background: var(--well); height: 44px; border-radius: 8px; padding: 0 10px; margin-top: 7px; font-size: 16px; font-weight: 450 }
+#fileInfo { color: var(--muted); font-size: 12px; margin-top: 10px }
+#sourcePack { margin-left: 16px }
+#notices, #sourcePack { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); font-size: 12px; text-underline-offset: 3px }
+#notices:hover, #notices:focus-visible, #sourcePack:hover, #sourcePack:focus-visible { color: var(--ink) }
+#lossy { font-size: 12px; color: var(--muted) }
+#exportError { color: #ffae93; font-size: 13px; margin-top: 10px }
+.actions { justify-content: flex-end; gap: 12px; margin-top: 10px }
+#retry { display: block; text-align: right; margin-top: 14px; font-size: 13px; text-underline-offset: 3px; color: var(--fire); word-break: break-word }
+
+/* Leave the extra space on tall tablets for the waveform, keeping the
+   controls together when the window is shorter than the mixer. */
+@media (min-width: 661px) {
+  #studio {
+    min-height: min(1050px, 100svh - 67px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    grid-template-rows: 1fr auto auto auto;
+  }
+}
+@media (max-width: 1030px) {
+  .profiles { padding: 19px 15px 15px }
+  #profiles { margin-inline: -6px }
+  #profiles button { font-size: 14px; padding-inline: 8px; gap: 7px }
+  .controls { column-gap: 16px }
+  #player, .tone, .reference { padding-inline: 15px }
+  .readings strong span { font-size: 13px }
+  .readings strong { font-size: 9px }
+}
+@media (max-width: 903px) {
+  #studio { grid-template-columns: minmax(0,1fr); grid-template-rows: auto auto auto auto auto; grid-template-areas: "monitor" "readings" "tools" "profiles" "deck"; align-content: start; min-height: 0 }
+  #studio:not([data-tool=Sound]) .profiles { display: none }
+  #studio:not([data-tool=Sound]) { grid-template-rows: auto auto auto auto; grid-template-areas: "monitor" "readings" "tools" "deck" }
+  .profiles { padding: 12px 16px; gap: 10px }
+  #profiles, #profileCount { display: none }
+  .mobileProfile { display: flex }
+  #blurb { border: none; padding: 0; min-height: 0 }
+  .monitor { min-height: 260px }
+  #player { padding-block: 15px }
+  .wave { min-height: 104px }
+  .readings div { padding-left: 14px }
+  .readings strong span { font-size: 16px }
+  .readings strong { font-size: 10px }
+  .fader input { height: 30px }
+  .workspace { display: none }
+}
+@media (max-width: 660px) {
+  :root { --radius: 15px }
+  .toolbar { gap: 8px }
+  .brand { font-size: 18px; gap: 7px }
+  .toolbar button { padding: 0; height: 36px; width: 45px }
+  .toolbar #reset { width: 34px }
+  .toolbar button span { display: none }
+  .import h1 { font-size: 23px }
+  .monitor.empty { min-height: 244px }
+  .monitor.empty .fringe { width: min(30%,(100% - 264px)/2); height: 65% }
+  #player { gap: 14px }
+  #title { font-size: 17px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere }
+  #title, #metadata { text-wrap: balance }
+  #metadata { font-size: 11px; white-space: normal }
+  .transport { flex-wrap: wrap; gap: 12px }
+  .playback, .compare { width: 100% }
+  .playback { gap: 16px }
+  .compare { justify-content: space-between }
+  .compare label { padding: 4px }
+  .compare input { width: 16px; height: 16px }
+  #time { margin-left: auto }
+  .segment button { height: 36px; min-width: 76px }
+  .readings { grid-template-columns: 1.14fr 1fr .84fr }
+  .readings div:nth-child(n+4) { display: none }
+  .readings div { padding-left: 11px }
+  .readings strong span { font-size: clamp(14px,4.55vw,18px) }
+  .readings strong { font-size: 10px }
+  #blurb { font-size: 12px }
+  .controls { grid-template-columns: minmax(0,1fr); grid-template-areas: "chart" "bands" "gain"; gap: 14px }
+  .chart { min-height: 117px }
+  .tone { padding-top: 14px }
+  .bands { gap: 8px; grid-template-columns: 1fr; padding-top: 0; border: 0 }
+  .gain { border-top: 1px solid var(--line); padding-top: 12px; gap: 8px }
+  .toggle { min-height: 32px }
+  .gain .fader { font-size: 13px }
+  .refName p { font-size: 12px }
+  .reference { flex-wrap: wrap; gap: 8px }
+  .refName { flex: 1 }
+  #amountControl { order: 3; flex-basis: 100% }
+  #add { height: 38px }
+  #filename, #format { font-size: 16px }
+}
+@media (max-width: 370px) {
+  :root { --edge: 10px; --gap: 10px }
+  .toolbar { gap: 4px }
+  .brand { font-size: 16px; gap: 4px }
+  .brand svg { width: 27px }
+  .toolbar button { width: 38px }
+  .toolbar #reset { width: 28px }
+  .levels { width: 58px }
+  #player, .tone, .reference, .profiles { padding-inline: 12px }
+  .compare { gap: 4px }
+  .segment button { min-width: 63px; padding: 0 8px }
+  .compare label { gap: 4px }
+  .readings div { padding-left: 7px }
+  .readings strong { font-size: 9px }
+  .readings strong span { font-size: 13px }
+}
+@media (pointer: coarse), (max-width: 660px) {
+  .fader input, .toggle, .compare label, .toolbar button, .reference button, .segment button,
+  #eq, #choose, #picker, .actions button, #rewind, #loop, #dismiss { min-height: 44px }
+  .toolbar #reset, .toolbar #open, .toolbar #export, #remove, #rewind, #loop, #dismiss { min-width: 44px }
+  #picker, #trackChoice { font-size: 16px }
+  .fader input::-webkit-slider-thumb { height: 18px; width: 18px }
+  .fader input::-moz-range-thumb { height: 18px; width: 18px }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important }
+}
+
+/* User presets stay visually separate from the eight base profiles. */
+.profiles > .row { gap: 8px; justify-content: flex-start }
+#presets { gap: 7px; background: transparent }
+#presets:enabled:hover { background: var(--raised) }
+#presets, #add, #picker, #addLayer, #importBand { box-shadow: inset 0 0 0 1px #ffffff24 }
+#presets svg, .presetTransfer svg { width: 15px; height: 15px }
+#presets svg { color: var(--fire) }
+#presets[data-active] svg { fill: var(--fire) }
+#presetIndicator { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; font-weight: 600 }
+#presetActive { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fire) }
+#presetModified { flex-shrink: 0; font-size: 11px; font-weight: 550; color: var(--muted) }
+#presetModified::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: var(--fire); vertical-align: 1px }
+#presetDialog { width: min(470px,100% - 24px); padding: 22px 24px 14px; max-height: calc(100dvh - 28px); overflow-y: auto }
+#presetDialog p, #presetAction h3 { overflow-wrap: anywhere }
+#presetDialog button { font-size: 13px }
+#presetClose { margin: -6px -5px -6px 0; width: 36px; height: 36px }
+#presetStorage { line-height: 1.5 }
+#presetStorage[data-session], #presetError, #presetDelete { color: #ffaf93 }
+#presetError, #presetMessage { margin-top: 12px; font-weight: 600 }
+#presetMessage { color: var(--fire) }
+#presetCurrent, #presetHint, #presetEmpty { font-size: 12px; line-height: 1.5 }
+.presetEntry { display: flex; align-items: center; gap: 8px; margin-block: 8px 5px }
+.presetEntry input { margin: 0; flex: 1 }
+.presetEntry button { flex-shrink: 0; height: 44px }
+#presetLibrary, .presetTransfer, #presetAction { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line) }
+#presetLibraryTitle { margin: 0 }
+#presetCount { font: 550 12px var(--mono); color: var(--muted) }
+#presetSelect { font-size: 15px; font-weight: 620; text-overflow: ellipsis }
+#presetSummary { display: grid; gap: 3px; margin-block: 10px 12px; padding: 12px; background: var(--well); border-radius: 10px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums }
+#presetBase { font-size: 13px; font-weight: 650; color: var(--ink) }
+.presetActions { display: grid; grid-template-columns: 1fr 1fr auto auto; gap: 8px }
+.presetActions button { height: 38px; padding-inline: 8px }
+.presetTransfer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; margin-top: 16px }
+.presetTransfer button { gap: 6px }
+#presetAction { padding-bottom: 8px }
+#presetActionCopy { line-height: 1.55 }
+#presetAction .actions { margin-top: 20px }
+#presetConfirm[data-delete] { background: #ff9889; color: #28120c }
+@media (min-width: 904px) and (max-width: 1060px) {
+  .profiles > .row { gap: 5px }
+  #presets { padding-inline: 7px; gap: 4px }
+}
+@media (max-width: 903px) {
+  #presets { height: 38px; margin-block: 0 }
+  .profiles > .row { gap: 14px }
+}
+@media (max-width: 434px) {
+  .profiles > .row { flex-wrap: wrap; gap: 8px }
+  .mobileProfile { order: 3; flex-basis: 100%; gap: 12px }
+  #picker { min-width: 0; flex: 1 }
+  #presetDialog { padding: 19px 16px 10px }
+  #presetSelect { font-size: 16px }
+  .presetActions { grid-template-columns: 1fr 1fr; row-gap: 2px }
+  .presetEntry button { padding-inline: 12px }
+  .presetTransfer { margin-top: 8px }
+}
+@media (pointer: coarse), (max-width: 660px) {
+  #presetDialog button, #presets { min-height: 44px }
+  #presetClose { min-width: 44px }
+}
+
+/* The transport stays in place when moving between controls. */
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+#studio:has(.monitor.empty) .tools { margin-top: calc(-1 * var(--gap)) }
+.deck { grid-area: deck; min-width: 0; padding: 14px 19px 17px; align-self: start }
+.tools { grid-area: tools; display: flex; align-items: center; gap: 4px; min-width: 0; box-shadow: inset 0 -1px var(--line) }
+.tools button { height: 48px; padding-inline: clamp(15px,2vw,32px); color: var(--muted); background: transparent; border-radius: 0; gap: 7px }
+.tools button[aria-pressed=true] { box-shadow: inset 0 -2px var(--fire); color: var(--ink) }
+.tools [aria-pressed=true] svg, .tools .hasFx svg { color: var(--fire) }
+#layerCount { font: 600 12px var(--mono); color: var(--muted) }
+#profileLibrary { font-size: 12px; color: var(--ink); padding: 0 5px; margin: -6px -4px -6px auto; gap: 5px }
+#profileLibrary svg, #importBand svg, #addLayer svg, #presetBand svg { width: 16px; height: 16px; color: var(--fire) }
+.deck .row { flex-wrap: wrap; gap: 6px }
+.deck .row .groupLabel { margin-right: auto }
+#layerList, #fxList { display: grid; gap: 6px }
+#layersEmpty, #fxIntro { margin: 13px 0; line-height: 1.55 }
+#addLayer, #importBand, #undoLayer, #clearFx, .rackActions button { font-size: 13px; padding-inline: 12px; height: 38px; gap: 6px }
+#undoLayer svg { width: 15px; height: 15px }
+#silentMix, .warning { color: #ffb59a }
+#silentMix { margin-top: 12px }
+#layerList:not(:empty), #fxList:not(:empty) { margin-top: 13px }
+.clipRow { display: grid; grid-template-columns: minmax(0,1fr) 44px 44px; gap: 4px; align-items: center; padding: 3px 5px 3px 2px; border: 1px solid transparent; background: var(--well); border-radius: 9px }
+.clipRow.selected { border-color: color-mix(in srgb,var(--clip) 75%,transparent); background: color-mix(in srgb,var(--clip) 7%,var(--well)) }
+.clipRow button { font-size: 13px; height: 44px; min-width: 0; border-radius: 6px; padding-inline: 0; background: transparent; color: var(--muted) }
+.clipRow button[aria-pressed=true]:is(.mute,.solo) { background: var(--clip); color: var(--well) }
+.clipRow .layerSelect { display: grid; text-align: left; grid-template-columns: minmax(0,30%) minmax(0,1fr); gap: 12px; padding: 0 8px; color: var(--ink) }
+.clipRow .layerSelect:focus-visible { outline-offset: 0 }
+.clipName { min-width: 0; padding-left: 10px; border-left: 3px solid var(--clip) }
+.clipName strong, .clipName small { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+.clipName strong { font-weight: 650 }
+.clipName small { font: 500 11px/1.4 var(--mono); color: var(--muted); margin-top: 2px }
+.lane { position: relative; height: 36px; background: linear-gradient(#ffffff26,#ffffff26) no-repeat center/100% 1px }
+.lane svg { color: var(--clip); position: absolute; top: 0; height: 100%; stroke-width: 1.5; stroke-linecap: butt }
+.quiet .lane { opacity: .25 }
+.layerFaders { display: grid; grid-template-columns: 1fr 1fr minmax(160px,26%); gap: 10px 24px; margin: 17px 0 8px; align-items: center }
+.effectPicker, .timingFields label, .layerName { display: grid; min-width: 0; gap: 6px; font-size: 13px; font-weight: 620 }
+.effectPicker select, .timingFields input, #layerName { height: 38px; padding: 0 9px; border: 1px solid #ffffff24; border-radius: 8px; background: var(--well); min-width: 0; max-width: 100%; text-overflow: ellipsis; color: var(--ink) }
+details summary { cursor: pointer; font-size: 13px; font-weight: 600; padding: 12px 0; min-height: 44px; line-height: 20px }
+details summary::marker { color: var(--muted) }
+.layerName { margin: 4px 0 12px }
+#layerName { width: 100%; height: 44px; font-size: 16px; font-weight: 500 }
+.timingFields { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin: 4px 0 6px }
+.timingFields label { display: block }
+.timingFields small, #clipLength { font-weight: 500; color: var(--muted) }
+.timingFields input { width: 100%; font-variant-numeric: tabular-nums; margin-top: 5px }
+.layerActions, .effectActions { display: flex; gap: 9px; justify-content: flex-end; flex-wrap: wrap }
+.layerActions { border-top: 1px solid var(--line); padding-top: 4px; margin-bottom: -8px }
+.layerActions button, #align, .effectActions button { font-size: 13px }
+#resetLayer { margin-right: auto }
+#deleteLayer:enabled, .effectActions button:last-child { color: #ffaf93 }
+.rackActions { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 14px }
+#fxPresets { color: var(--ink) }
+.effect { background: var(--well); position: relative; border-radius: 9px; padding: 3px 12px }
+.effect summary { color: var(--ink); margin-right: 56px; overflow-wrap: anywhere }
+.effect:has([aria-pressed=false]) summary { color: var(--muted) }
+.effect summary::marker, #timing[open] summary::marker { color: var(--fire) }
+.power { position: absolute; right: 4px; top: 3px; height: 44px; width: 52px; background: transparent; font-size: 13px; color: var(--muted) }
+.power[aria-pressed=true] { color: var(--fire) }
+.fxControls { display: grid; gap: 8px 26px; padding-block: 10px; grid-template-columns: repeat(auto-fit,minmax(min(100%,190px),1fr)) }
+#match .refName { flex: 1 }
+#match .refName div { overflow: hidden }
+#refName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#presetBand { width: 100%; margin-top: 17px }
+#bandForm, #bandReview { margin: 16px 0 6px; padding-top: 15px; border-top: 1px solid var(--line) }
+#bandForm h3, #bandReview h3 { font-size: 17px }
+#bandReview h3 { outline: none }
+#bandForm p, #bandReview p, #replaceMix p { line-height: 1.55 }
+#bandLink { display: block; width: 100%; max-height: 36vh; margin-block: 7px 10px; resize: vertical; border-radius: 8px; padding: 10px; font-family: inherit; font-size: 16px; font-weight: 400; line-height: 1.4; background: var(--well); border: 1px solid #ffffff26; color: var(--ink) }
+#presetDialog [aria-invalid=true] { border-color: #ffaf93 }
+.bandTempo { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px }
+.bandTempo label, .bandTempo input { margin: 0 }
+.bandTempo small { font-size: 12px; color: var(--muted) }
+#bandTempo { width: 96px }
+#bandStages { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px 24px; padding: 0 0 0 22px; font-size: 13px; overflow-wrap: anywhere }
+#bandStages li::marker { color: var(--fire); font-family: var(--mono) }
+#bandReview .actions, #bandForm .actions, #replaceMix .actions { margin-top: 16px; flex-wrap: wrap; gap: 8px }
+#bandEdit, #bandBack { margin-right: auto }
+#presetChain { color: var(--ink); overflow-wrap: anywhere }
+#presetDialog .actions button { padding-inline: 12px }
+@media (min-width: 904px) {
+  #studio { align-content: start; grid-template-rows: minmax(auto,1fr) auto auto auto }
+  #studio:has(.monitor.empty) { grid-template-rows: minmax(auto,1fr) 0 auto auto }
+  #studio .monitor { min-height: clamp(250px,31svh,356px) }
+  #studio .profiles {
+    position: sticky; top: calc(var(--bar) + var(--edge) + env(safe-area-inset-top));
+    align-self: start;
+    min-height: min(1000px,100svh - var(--bar) - 2 * var(--edge) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+  .tone { min-height: 250px }
+}
+@media (max-width: 903px) {
+  #studio:has(.monitor.empty) { row-gap: var(--gap) }
+  #studio:has(.monitor.empty) .monitor { margin-bottom: calc(-1 * var(--gap)) }
+  .tools button { flex: 1; padding-inline: 10px }
+  .monitor { min-height: 0 }
+  .monitor.empty { min-height: 260px }
+  #player { gap: 12px }
+  .wave { min-height: clamp(92px,18svh,200px) }
+  .deck { padding: 12px 15px 15px }
+  .deck .row { gap: 6px }
+  .layerFaders { gap: 10px 18px }
+  .clipRow .layerSelect { grid-template-columns: minmax(124px,32%) minmax(0,1fr) }
+  #addLayer, #undoLayer, #clearFx, #importBand, .effectPicker select, .timingFields input, .rackActions button,
+  .layerActions button, #align, .effectActions button, #profileLibrary, #presets, #add { min-height: 44px }
+  .effectPicker select, .timingFields input, #outputRate { font-size: 16px }
+  .toolbar { gap: 8px }
+}
+@media (max-width: 660px) {
+  :root { --bar: 59px }
+  #alerts { z-index: 5 }
+  .toolbar { gap: 5px }
+  .toolbar #presets { min-width: 44px; padding-inline: 0 }
+  #presets svg { width: 18px; height: 18px }
+  .monitor.empty { min-height: 243px }
+  #player { padding: 10px 13px 12px; gap: 8px }
+  .wave { min-height: clamp(62px,11svh,118px) }
+  .transport { gap: 7px }
+  .playback { gap: 8px }
+  .readings { padding-block: 9px }
+  .readings div { gap: 3px }
+  .readings strong span { font-size: clamp(13px,3.9vw,16px) }
+  .tools { gap: 0; justify-content: space-between }
+  .tools button { font-size: 13px; gap: 5px; padding-inline: 6px; height: 48px; flex: 1 0 auto }
+  .tools svg { width: 16px; height: 16px }
+  #layerCount { display: none }
+  .layerFaders { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px 22px; margin-top: 14px }
+  .layerFaders .effectPicker { grid-column: 1/-1; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: 12px }
+  .clipRow .layerSelect { padding: 0 4px; gap: 6px; grid-template-columns: minmax(105px,48%) minmax(0,1fr) }
+  .clipName { padding-left: 7px }
+  .clipName small { font-size: 10px }
+  .clipRow :is(.mute,.solo) { font-size: 12px }
+  .timingFields label { font-size: 12px }
+  #timing .row { gap: 0 }
+  .layerActions, .effectActions { gap: 2px }
+  .deck .row button { padding-inline: 8px }
+  #fx .row { gap: 5px }
+  #fx .row .groupLabel { flex: 1 0 auto }
+  #fx:has(#clearFx:not([hidden])) .row .groupLabel { min-width: 100% }
+  #fx:has(#clearFx:not([hidden])) #clearFx { margin-right: auto }
+  .fxControls { grid-template-columns: minmax(0,1fr) }
+  .refName svg { display: none }
+  .reference:has(#amountControl:not([hidden])) { gap: 3px }
+  .rackActions { gap: 3px }
+  .rackActions button { padding-inline: 6px }
+  .layerActions button, .effectActions button { padding-inline: 6px; font-size: 12px }
+  #blurb { line-height: 1.45 }
+  #presetDialog, dialog#save { padding: 16px; max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px); overflow-y: auto }
+}
+@media (max-width: 374px) {
+  .brand svg { width: 26px }
+  .toolbar { gap: 3px }
+  .toolbar:has(#open:not([hidden])) .brand span { display: none }
+  .toolbar:has(#open:not([hidden])) .brand svg { width: 34px }
+  .tools button { padding-inline: 3px; font-size: 12px }
+  .deck { padding-inline: 11px }
+  #layersTitle { font-size: 10px; letter-spacing: .06em }
+  .deck .row button { padding-inline: 5px; gap: 4px; font-size: 12px }
+  .layerFaders { column-gap: 14px }
+  .layerActions button, .effectActions button { padding-inline: 4px }
+  .fader output { font-size: 11px }
+  .timingFields { gap: 7px }
+  #presetDialog .actions button { padding-inline: 7px; font-size: 12px }
+  #bandReview .actions { gap: 4px }
+}
+
+
+/* Shorter reach on phones. Equalization and input gain share the same space. */
+.toneView { display: none }
+@media (max-width: 660px) {
+  .toneView { display: flex; margin-left: -3px; font-size: 13px }
+  .toneView button { min-width: 66px }
+  .toneView button[aria-pressed=true] { color: var(--ink) }
+  #toneTitle, #profileTitle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .profiles { padding: 11px 15px 8px; gap: 7px }
+  .profiles > .row { flex-wrap: nowrap; gap: 10px }
+  .mobileProfile { order: 0; flex: 1; min-width: 0; gap: 8px }
+  #picker { min-width: 0; width: 100%; flex: 1 }
+  #tone { padding-block: 10px 7px }
+  #tone .controls { grid-template-areas: "chart" "bands"; gap: 3px; margin-top: 8px }
+  #tone.showGain .controls { grid-template-areas: "chart" "gain" }
+  #tone:not(.showGain) .gain, #tone.showGain .bands, #tone.showGain #eq { display: none }
+  .chart { min-height: clamp(75px,10svh,108px) }
+  .bands, .gain { gap: 0; padding-top: 0; border: 0 }
+  .tone .fader, .profiles .fader { grid-template-columns: 46px minmax(0,1fr) 70px; gap: 5px; font-size: 12px }
+  .tone .fader input, .profiles .fader input { grid-row: 1; grid-column: 2 }
+  .tone .fader output, .profiles .fader output { grid-column: 3; text-align: right; font-size: 11px }
+  .profiles .fader { grid-template-columns: 57px minmax(0,1fr) 52px }
+  .gain label.fader { grid-template-columns: 44px minmax(0,1fr) 80px }
+  .gain label.toggle { justify-content: space-between }
+  .monitor.empty { min-height: 221px }
+  .import { gap: 6px; padding-block: 10px }
+  .toolbar { gap: 4px }
+  .toolbar .brand { font-size: 17px; gap: 5px }
+  .brand svg { width: 29px }
+  .toolbar:has(#open[hidden]) #presets { width: auto; padding-inline: 10px; font-size: 12px }
+  .toolbar:has(#open[hidden]) #presets span { display: inline }
+}
+@media (min-width: 390px) and (max-width: 660px) {
+  .toolbar #export { width: auto; padding-inline: 10px; font-size: 13px; gap: 6px }
+  .toolbar #export > span { display: inline }
+  .toolbar:has(#open[hidden]) #export svg { display: none }
+}
+@media (max-width: 374px) {
+  .toolbar:has(#open[hidden]) #presets { width: 44px; padding-inline: 0 }
+  .toolbar:has(#open[hidden]) #presets span { display: none }
+  .toolbar .brand { font-size: 16px }
+  #miniCurve { display: none }
+  .profiles { padding-inline: 11px }
+  .monitor.empty { min-height: 205px }
+}
+
+
+#recordLayer { height: 38px; padding: 0 12px; background: transparent; color: var(--ink); font-size: 13px; gap: 7px }
+#recordLayer span { display: inline-block; width: 10px; height: 10px; background: #ff816e; border-radius: 50% }
+#recordLayer:enabled:hover { background-color: var(--raised) }
+#capture { max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto }
+#capture .micRow { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin-top: 10px; min-height: 44px }
+#capture .micRow label { display: flex; align-items: center; gap: 5px; margin: 0 }
+#capture .micRow svg { width: 16px; height: 16px; color: #ff818c }
+#findMics { color: var(--fire); font-size: 13px; height: 44px; padding-inline: 6px }
+#micSource { margin: 0; max-width: 100%; text-overflow: ellipsis }
+#micSource:disabled { color: var(--muted); cursor: default }
+#activeMic { font-size: 13px; text-align: center; color: var(--muted); margin-bottom: 7px; overflow-wrap: anywhere }
+#recordStop span { border-radius: 2px }
+#capture #micHint { font-size: 12px; overflow-wrap: anywhere }
+#capture #micHint:empty { margin: 0 }
+#capture #recordOptions label:first-child { margin-top: 14px }
+#capture p { line-height: 1.55; margin-top: 8px }
+#capture .listenOption { display: flex; align-items: center; gap: 9px; min-height: 44px; margin-top: 10px; cursor: pointer }
+#capture .listenOption input { width: 17px; height: 17px; padding: 0; margin: 0 }
+#capture .actions { margin-top: 18px; flex-wrap: wrap; gap: 6px }
+#capture .actions button { min-height: 44px; padding-inline: 11px }
+#cancelTake { margin-right: auto }
+#takeDisplay { margin: 20px 0 12px; background: var(--well); border-radius: 9px; padding: 16px }
+#recordTime { font: 600 27px var(--mono); display: block; text-align: center }
+#micStatus:empty { margin: 0 }
+#micLevel { margin-top: 14px; background: var(--line); height: 8px; overflow: hidden; border-radius: 3px }
+#micLevel span { display: block; background: #78cfb9; height: 8px; width: 0 }
+#micLevel .hot { background: #ff816e }
+@media (pointer: coarse), (max-width: 903px) {
+  #recordLayer { min-height: 44px }
+}
+@media (max-width: 660px) {
+  #layers #undoLayer { width: 44px; padding-inline: 0 }
+  #undoLayer span { display: none }
+  #undoLayer svg { width: 18px; height: 18px }
+  #layers #recordLayer { padding-inline: 8px }
+  #capture { padding: 18px 15px }
+  #capture .actions button { font-size: 13px }
+}
+@media (max-width: 374px) {
+  #layers .row { gap: 2px }
+  #layers #recordLayer { padding-inline: 5px; font-size: 12px; gap: 4px }
+  #capture .actions button { font-size: 12px; padding-inline: 8px }
+  #findMics { font-size: 12px; padding-inline: 3px }
+  #capture .micRow label { font-size: 12px }
+  #capture .micRow svg { display: none }
+}
+
+@media (max-width: 390px) and (max-height: 780px) {
+  .monitor.empty { min-height: 186px }
+  .import { gap: 4px; padding-block: 7px }
+  .startActions { margin-top: 6px }
+  .chart { min-height: 65px }
+  .profiles { padding-block: 8px 5px; gap: 5px }
+  #tone .controls { margin-top: 5px }
+  #tone { padding-block: 7px 5px }
+}
+
+
+#compactPlay:not([hidden]) + .brand { display: none }
+.toolbar #compactPlay { width: auto; min-width: 44px; min-height: 44px; padding-inline: 12px; gap: 8px }
+#compactTime { font: 600 14px var(--mono) }
+@media (min-width: 661px) and (max-width: 903px) {
+  #studio .monitor.empty { min-height: clamp(280px,36svh,452px) }
+  .wave { min-height: clamp(125px,24svh,306px) }
+}
+@media (max-width: 370px) {
+  .toolbar #compactPlay { padding-inline: 8px; gap: 5px }
+  #compactTime { font-size: 12px }
+}
+

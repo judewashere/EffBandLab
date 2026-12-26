@@ -1,0 +1,46 @@
+# Used only in the disposable project built by validation/check-ios.sh.
+include: [project.yml]
+targetTemplates:
+  SimulatorTests:
+    platform: iOS
+    dependencies:
+      - target: EffBandLab iOS
+    settings:
+      base:
+        PRODUCT_NAME: "$(TARGET_NAME)"
+        PRODUCT_BUNDLE_IDENTIFIER: "com.effbandlab.tests.$(TARGET_NAME)"
+        INFOPLIST_FILE: ""
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        TARGETED_DEVICE_FAMILY: "1,2"
+targets:
+  StudioUI:
+    type: bundle.ui-testing
+    templates: [SimulatorTests]
+    sources: [StudioUI.swift]
+    settings:
+      base:
+        TEST_TARGET_NAME: EffBandLab iOS
+        SWIFT_OBJC_BRIDGING_HEADER: ""
+  DeviceCodec:
+    type: bundle.unit-test
+    templates: [SimulatorTests]
+    sources:
+      - DeviceCodecTests.swift
+      - path: Fixtures
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/EffBandLab.app/EffBandLab"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  SimulatorChecks:
+    build:
+      targets:
+        EffBandLab iOS: all
+        DeviceCodec: [test]
+        StudioUI: [test]
+    test:
+      targets:
+        - DeviceCodec
+        - StudioUI

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EffBandLab browser audio checks</title>
+<style>
+  body { margin: 4vw; color-scheme: dark; background: #151618; color: #f5f4f1; font: 15px/1.6 system-ui }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere }
+  [data-verdict=pass] { color: #99eac8 }
+  [data-verdict=fail] { color: #ffac90 }
+</style>
+<h1>Browser audio checks</h1>
+<p>Testing the local vocal demo, starter preset and in-memory exports. No playback or downloads.</p>
+<pre id="report" role="status"></pre>
+<script type="module">
+import {createMasteringEngine} from '../engine/index.js';
+import {readTrack, layeredDemo} from '../audio.js';
+import {prepareMicrophone} from '../engine/recording.js';
+import {parsePreset, restorePreset} from '../presets.js';
+
+const log = document.getElementById('report');
+const line = text => { log.textContent += text + '\n'; };
+function require(value, reason) {
+  if (!value) throw new Error(reason);
+}
+function validate(track) {
+  require(track.sampleRate === 44100 && track.channels === 2, 'Unexpected channel count or rate');
+  require(track.left.length === 1058400 && track.right.length === 1058400, 'Unexpected frame count');
+}
+function correlation(a, b) {
+  let ab = 0, aa = 0, bb = 0;
+  for (let i = 0; i < a.length; ++i) {
+    aa += a[i] * a[i];
+    bb += b[i] * b[i];
+    ab += a[i] * b[i];
+  }
+  return ab / Math.sqrt(aa * bb);
+}
+
+let engine;
+try {
+  const limit = 14400000;
+  const starter = await fetch('../../docs/Shoreline-Voice.effbandlab.json');
+  require(starter.ok, 'Serve the test with Web and docs in the same parent folder');
+  const preset = parsePreset(await starter.text());
+  engine = await createMasteringEngine();
+  const {mix:demo,tracks} = await layeredDemo(engine,limit,()=>{});
+  validate(demo);
+  const combined = await engine.mixLayers(tracks.map(track=>({track})),demo.sampleRate,limit);
+  for (const channel of ['left','right'])
+    require(combined[channel].every((v,i)=>v===demo[channel][i]),'The layers did not null.');
+  line('PASS Two FLAC layers sum exactly to the original vocal demo.');
+  await engine.load(demo);
+  const master = await engine.render({...engine.defaults, ...restorePreset(preset.controls).settings});
+  const loudness = master.stats.lufs_integrated;
+  require(Math.abs(loudness + 15.7) < .1, 'Unexpected loudness');
+  line(demo.title + ' / ' + preset.name + ' / ' + loudness.toFixed(3) + ' LUFS');
+  const reference = await engine.decodePcm(await engine.encodeWav(master, 24), limit);
+  validate(reference);
+  const failures = [];
+  for (const codec of ['mp3', 'aac', 'alac']) {
+    try {
+      const blob = await engine.encodeCompressed(master, codec);
+      const ext = codec === 'mp3' ? '.mp3' : '.m4a';
+      const file = new File([blob], codec + ext, {type: blob.type});
+      const decoded = await readTrack(file, engine, limit);
+      validate(decoded);
+      require(decoded.codec === codec, 'Incorrect codec label');
+      const values = ['left','right'].map(channel => {
+        const a = reference[channel], b = decoded[channel];
+        if (codec === 'alac') require(a.every((x, i) => x === b[i]), 'ALAC and WAV differ');
+        const r = correlation(a, b);
+        require(r > .98, channel + ' correlation at zero offset is ' + r);
+        return r.toFixed(6);
+      });
+      line('PASS ' + codec + ' / ' + blob.size + ' bytes / ' + decoded.left.length +
+        ' frames / zero-offset L,R ' + values.join(', '));
+    } catch (error) {
+      line('FAIL ' + codec + ' / ' + error.message);
+      failures.push(codec);
+    }
+  }
+  require(!failures.length, 'Check ' + failures.join(', '));
+
+  // Use the browser's real audio thread, without requesting a microphone.
+  const context = new OfflineAudioContext(1,49152,48000);
+  await prepareMicrophone(context);
+  const input = context.createBufferSource();
+  input.buffer = context.createBuffer(1,49152,48000);
+  const samples = Float32Array.from({length:49152},(_,i)=>.12*Math.sin(i*.011));
+  input.buffer.copyToChannel(samples,0);
+  const capture = new AudioWorkletNode(context,'eff-microphone',{
+    processorOptions:{frame:1021,limit:45001},channelCount:1,channelCountMode:'explicit',outputChannelCount:[1]
+  });
+  input.connect(capture);
+  capture.connect(context.destination);
+  const expected = samples.slice(1021,1021+45001);
+  const received = new Float32Array(expected.length);
+  let offset = 0;
+  const done = new Promise(resolve=>{
+    capture.port.onmessage = ({data}) => {
+      if(data==='end')resolve();
+      else {received.set(data,offset);offset+=data.length;}
+    };
+  });
+  capture.onprocessorerror = () => line('Worklet processing error');
+  input.start();
+  const silent = await context.startRendering();
+  await Promise.race([done,new Promise((_,reject)=>setTimeout(()=>reject(Error('Recorder stalled after '+offset+' samples')),3000))]);
+  require(offset===expected.length && expected.every((n,i)=>n===received[i]),'Recorded PCM mismatch');
+  require(silent.getChannelData(0).every(x=>x===0),'Recording leaked into playback');
+  line('PASS Recording on the audio thread · 45,001 samples exact, monitoring silent.');
+  log.dataset.verdict = 'pass';
+  line('All three browser round trips passed.');
+} catch (error) {
+  log.dataset.verdict = 'fail';
+  line('Failed: ' + error.message);
+} finally {
+  engine?.dispose();
+}
+</script>
+</html>

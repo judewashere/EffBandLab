@@ -1,0 +1,13 @@
+* text=auto eol=lf
+*.flac binary
+*.png binary
+*.wasm binary
+*.tar.gz binary
+vendor/codec-sources/** linguist-vendored
+Web/codecs/third-party/** -text linguist-vendored
+Web/codecs/*-data.js linguist-generated
+Web/codec-notices.txt linguist-generated
+Sources/EffBandLabStudio/Resources/Codecs/BandLabImport.js linguist-generated
+Sources/EffBandLabStudio/Resources/Codecs/EffBandLabCodecs.js linguist-generated
+Sources/EffBandLabStudio/Resources/Codecs/ThirdPartyNotices.txt linguist-generated
+EffBandLab.xcodeproj/** linguist-generated

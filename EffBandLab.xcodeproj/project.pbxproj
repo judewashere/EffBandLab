@@ -1,0 +1,750 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		005521C0350E77FF5588D139 /* AudioFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED7E0C70C091BF64A3066A93 /* AudioFiles.swift */; };
+		00FD9363159EA6A208101626 /* flac_reader.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4B42C975C6D96B6D82A822B4 /* flac_reader.cpp */; };
+		048D0E12636995C273C42419 /* audio.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AE1C5A43F2DF51B317B0A3E7 /* audio.cpp */; };
+		06E446E5F60E9A4895FAC6A9 /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C051ED5F414BF6014622164 /* Model.swift */; };
+		0FCCF9A60A0A7D1E01A22486 /* AudioFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED7E0C70C091BF64A3066A93 /* AudioFiles.swift */; };
+		107B98EBA1DE65F706D1C7D0 /* analysis.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 622F42C4D023EB77F39C0ED9 /* analysis.cpp */; };
+		1BB6035C45BA31C05DC666FF /* player.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F9FE939F844F85919C3569A4 /* player.cpp */; };
+		1BCEDDD947F6E97F58A58B7C /* PresetLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 421537AE459C428E9EDBC0DA /* PresetLibrary.swift */; };
+		1DC21A199277F2FBB9ADE3C8 /* TonePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AD775486597EB28E5B5B3A9 /* TonePanel.swift */; };
+		20126840B99F198FC8A0F1CC /* flac_writer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 146ADE63185C5EB679FBE50F /* flac_writer.cpp */; };
+		21DD94871C4248961AE2C9B6 /* Preview.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF0C4A9FC90C3176599789BA /* Preview.swift */; };
+		23C5186A3E647BDDB9CAF1AF /* PacketTiming.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3B1060B1FBD3991B721F039 /* PacketTiming.swift */; };
+		25130C37BCDC32AD48ABD788 /* CompressedWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8354A8877C1693730FC3AD9B /* CompressedWriter.swift */; };
+		28664E9AE9E7DC188BDD2331 /* PresetEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2639EB7169627736620D4D7F /* PresetEditor.swift */; };
+		2889C387EE8BE5315D6C7F78 /* BandLabImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A7A5222F2137076B316CCF2 /* BandLabImport.swift */; };
+		29418927B7D698734098407E /* Codecs in Resources */ = {isa = PBXBuildFile; fileRef = 7057D470CDFE135D54BFC997 /* Codecs */; };
+		2A4FFDD89BFC4E4B0A346271 /* match.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 533287BBF76D7855058DB8FB /* match.cpp */; };
+		2D2689F8F1ADD3065E597A53 /* Design.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C60D707E5F505FF7DF00399 /* Design.swift */; };
+		2D6030D75F050017A0E48F6B /* MediaFallback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4530EEFFAE88E2B871FAC567 /* MediaFallback.swift */; };
+		30256A2D39C49DFFE3DB92DF /* OfflineWebWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6DFE3571B6DCE17DD03DEFB /* OfflineWebWriter.swift */; };
+		31B1C3355A9150EFC8BE9F75 /* Codecs in Resources */ = {isa = PBXBuildFile; fileRef = 7057D470CDFE135D54BFC997 /* Codecs */; };
+		3A00E3B6207B7FB0681F8E25 /* flac_writer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 146ADE63185C5EB679FBE50F /* flac_writer.cpp */; };
+		3BCEB8BCFFDEF1CAB85D1D7B /* engine.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2B1CB5697FA04E774C2E3787 /* engine.cpp */; };
+		40C993CD47642B337E842798 /* Studio.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB76AC8ADC2522CC385D81DA /* Studio.swift */; };
+		4145C85F8E79B398D895AA23 /* CompressedWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8354A8877C1693730FC3AD9B /* CompressedWriter.swift */; };
+		48A65AF24E3A01233751540D /* StudioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAB5593C25E8904FE98860CB /* StudioView.swift */; };
+		4D5E38CCCE7EECE9AE611CFD /* capi.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2DAA684C351739D6C8428AEB /* capi.cpp */; };
+		4FC265860C59C275F2D6A0AC /* MicrophoneDevices.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE184FB1DBB187E6FE9DAD10 /* MicrophoneDevices.swift */; };
+		53556F345F431196B26F114E /* PresetBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1745B1D67DDE54126255B4E4 /* PresetBrowser.swift */; };
+		538BBC4EA75024390594F261 /* PacketTiming.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3B1060B1FBD3991B721F039 /* PacketTiming.swift */; };
+		5EB1EBEFD025274F019E5C69 /* MicrophoneDevices.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE184FB1DBB187E6FE9DAD10 /* MicrophoneDevices.swift */; };
+		62BB1EA31A683B0CA2028CB6 /* analysis.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 622F42C4D023EB77F39C0ED9 /* analysis.cpp */; };
+		651F9C4A0DB6BFE90750EC31 /* Recording.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC183385B5AF7C28985A00C4 /* Recording.swift */; };
+		66316BF0999377CE02A82607 /* EffBandLabApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF4064E3057700C29672905E /* EffBandLabApp.swift */; };
+		7328EE0D4A944239FDAF6BF3 /* Transport.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDA845CEA563AC1A00541742 /* Transport.swift */; };
+		773A4EA8ECB95DFCC646FDDA /* BandLabImportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930EEA72A55D64B027A2CD26 /* BandLabImportSheet.swift */; };
+		79AE38F203E46FA4221BEA33 /* PresetLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 421537AE459C428E9EDBC0DA /* PresetLibrary.swift */; };
+		81355A7B9A54ADF247F6D0E8 /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C051ED5F414BF6014622164 /* Model.swift */; };
+		8410CF34331509A8F6BD227A /* Worker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25BEE0AD1337ADC184DD5EE8 /* Worker.swift */; };
+		85F83FEDE42C9D020604E33E /* OfflineWebWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6DFE3571B6DCE17DD03DEFB /* OfflineWebWriter.swift */; };
+		885C1E6BD09DB0EEF39CD9CD /* Design.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C60D707E5F505FF7DF00399 /* Design.swift */; };
+		89DD9A23E634AA744F28CFF6 /* Recording.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC183385B5AF7C28985A00C4 /* Recording.swift */; };
+		8AEAE9F68EDCEF6267E44011 /* match.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 533287BBF76D7855058DB8FB /* match.cpp */; };
+		8F3B1A1B7A884BE29EA84210 /* StudioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAB5593C25E8904FE98860CB /* StudioView.swift */; };
+		8FC361280F77838DB724E489 /* Capture.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDD2C40FB2D6A7F67AF369BF /* Capture.swift */; };
+		9051DA7DF4870093BBA7564C /* Waveform.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29ED32C6050D4F510438A988 /* Waveform.swift */; };
+		91A2E93DE2DC48F11BD4F0EC /* RecordingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18A62F661368C2FF672E0A5 /* RecordingSheet.swift */; };
+		9CCAD5CB2688480CFCE10148 /* audio.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AE1C5A43F2DF51B317B0A3E7 /* audio.cpp */; };
+		A001F670AC29E0126A0F54C1 /* Studio.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB76AC8ADC2522CC385D81DA /* Studio.swift */; };
+		A41C112EA4F6641C4DF73739 /* player.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F9FE939F844F85919C3569A4 /* player.cpp */; };
+		A61AF75480E631C40AE88375 /* mp3_metadata.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C7F7888E0BF782226DC55920 /* mp3_metadata.cpp */; };
+		A64D8917F524643705ECF252 /* Worker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25BEE0AD1337ADC184DD5EE8 /* Worker.swift */; };
+		AF8086143C6B30FF7B4C6ACC /* m4a_metadata.cpp in Sources */ = {isa = PBXBuildFile; fileRef = DBD00B02BD340221EB93974B /* m4a_metadata.cpp */; };
+		B123F81DCD901E433B22E478 /* profiles.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B6E8B04E843E4CFE759879E3 /* profiles.cpp */; };
+		B213B788CFB406A83E33C749 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9937C785F9DF8A3179A0CB94 /* Assets.xcassets */; };
+		B3FF61F31ADB836CC8D1ECDA /* PresetTransfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5939D5CD485B016AB978FC36 /* PresetTransfer.swift */; };
+		B5B071839996CE15EC2F3129 /* ProfileBank.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E45ECDF1ADF5A01FC49157D /* ProfileBank.swift */; };
+		B6831E3069B4A77F7F222D17 /* Transport.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDA845CEA563AC1A00541742 /* Transport.swift */; };
+		B7A4D471C8E3A2A15F00DB94 /* PresetEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2639EB7169627736620D4D7F /* PresetEditor.swift */; };
+		B80240AD13B58D072B75625A /* PresetTransfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5939D5CD485B016AB978FC36 /* PresetTransfer.swift */; };
+		BB4A237A1F98BBE494C40013 /* PresetBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1745B1D67DDE54126255B4E4 /* PresetBrowser.swift */; };
+		BD06F3B935B5E87E5F2A8C54 /* BandLabImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A7A5222F2137076B316CCF2 /* BandLabImport.swift */; };
+		CAEB935A2166039ED3ED645F /* EffBandLabApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF4064E3057700C29672905E /* EffBandLabApp.swift */; };
+		CB0B2EE089881F34B3D78296 /* Waveform.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29ED32C6050D4F510438A988 /* Waveform.swift */; };
+		CCE02F4A7D9AC2764B01EAC3 /* Capture.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDD2C40FB2D6A7F67AF369BF /* Capture.swift */; };
+		D14B87C1CF572C8C542135A0 /* TonePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AD775486597EB28E5B5B3A9 /* TonePanel.swift */; };
+		D4EA5CBD88EA75CB36317B61 /* profiles.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B6E8B04E843E4CFE759879E3 /* profiles.cpp */; };
+		D6821314A684C38AE31BD066 /* demo in Resources */ = {isa = PBXBuildFile; fileRef = 5A00DEF59904AF1C82D3E2D3 /* demo */; };
+		DB036AC3B9A1934185BBDB12 /* Preview.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF0C4A9FC90C3176599789BA /* Preview.swift */; };
+		DBD7BEBC0B9B85BEBE852035 /* mp3_metadata.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C7F7888E0BF782226DC55920 /* mp3_metadata.cpp */; };
+		DF791763768005DC2879707F /* RecordingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18A62F661368C2FF672E0A5 /* RecordingSheet.swift */; };
+		E4B0D9B0ED672039F914BB8A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9937C785F9DF8A3179A0CB94 /* Assets.xcassets */; };
+		E7479F52F1FD69D97178E6DF /* capi.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2DAA684C351739D6C8428AEB /* capi.cpp */; };
+		F195611F67F829E7502E683A /* BandLabImportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930EEA72A55D64B027A2CD26 /* BandLabImportSheet.swift */; };
+		F3343E78946D2B1A3A201E7F /* demo in Resources */ = {isa = PBXBuildFile; fileRef = 5A00DEF59904AF1C82D3E2D3 /* demo */; };
+		F3C47B028BD8164E0F9752B1 /* flac_reader.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4B42C975C6D96B6D82A822B4 /* flac_reader.cpp */; };
+		F5B114E90FEAD47D2A66D199 /* MediaFallback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4530EEFFAE88E2B871FAC567 /* MediaFallback.swift */; };
+		F7BBBAA524AA85FA595473DE /* ProfileBank.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E45ECDF1ADF5A01FC49157D /* ProfileBank.swift */; };
+		F9E6275E1B85C655523000CE /* m4a_metadata.cpp in Sources */ = {isa = PBXBuildFile; fileRef = DBD00B02BD340221EB93974B /* m4a_metadata.cpp */; };
+		FFDDF6CEECA743A404670B0F /* engine.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2B1CB5697FA04E774C2E3787 /* engine.cpp */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		052F263C2D3B026C4F2982C1 /* audio.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = audio.hpp; sourceTree = "<group>"; };
+		0E183B9821DA32CF263D97A2 /* profiles.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = profiles.hpp; sourceTree = "<group>"; };
+		146ADE63185C5EB679FBE50F /* flac_writer.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = flac_writer.cpp; sourceTree = "<group>"; };
+		1745B1D67DDE54126255B4E4 /* PresetBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetBrowser.swift; sourceTree = "<group>"; };
+		25BEE0AD1337ADC184DD5EE8 /* Worker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Worker.swift; sourceTree = "<group>"; };
+		2639EB7169627736620D4D7F /* PresetEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetEditor.swift; sourceTree = "<group>"; };
+		29ED32C6050D4F510438A988 /* Waveform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Waveform.swift; sourceTree = "<group>"; };
+		2B1CB5697FA04E774C2E3787 /* engine.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = engine.cpp; sourceTree = "<group>"; };
+		2DAA684C351739D6C8428AEB /* capi.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = capi.cpp; sourceTree = "<group>"; };
+		3C051ED5F414BF6014622164 /* Model.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Model.swift; sourceTree = "<group>"; };
+		409C5E407FE9427C9E382114 /* EffBandLabCore.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EffBandLabCore.h; sourceTree = "<group>"; };
+		421537AE459C428E9EDBC0DA /* PresetLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetLibrary.swift; sourceTree = "<group>"; };
+		4530EEFFAE88E2B871FAC567 /* MediaFallback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaFallback.swift; sourceTree = "<group>"; };
+		4A7A5222F2137076B316CCF2 /* BandLabImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BandLabImport.swift; sourceTree = "<group>"; };
+		4B42C975C6D96B6D82A822B4 /* flac_reader.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = flac_reader.cpp; sourceTree = "<group>"; };
+		4B727AD50F9BDA1D7FB3AD3F /* dsp.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = dsp.hpp; sourceTree = "<group>"; };
+		5125AA346FF89F367081CD6B /* effbandlab.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = effbandlab.h; sourceTree = "<group>"; };
+		51C41803104CB7440CC4922D /* player.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = player.hpp; sourceTree = "<group>"; };
+		533287BBF76D7855058DB8FB /* match.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = match.cpp; sourceTree = "<group>"; };
+		5939D5CD485B016AB978FC36 /* PresetTransfer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetTransfer.swift; sourceTree = "<group>"; };
+		5A00DEF59904AF1C82D3E2D3 /* demo */ = {isa = PBXFileReference; lastKnownFileType = folder; name = demo; path = Web/demo; sourceTree = SOURCE_ROOT; };
+		622F42C4D023EB77F39C0ED9 /* analysis.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = analysis.cpp; sourceTree = "<group>"; };
+		6485F5E7C693215FB3B320AF /* analysis.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = analysis.hpp; sourceTree = "<group>"; };
+		6815A6888D4F3EAB2A66FC5A /* progress.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = progress.hpp; sourceTree = "<group>"; };
+		6AD775486597EB28E5B5B3A9 /* TonePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TonePanel.swift; sourceTree = "<group>"; };
+		6B389FB3763DAE19D72EC47C /* effbandlab_flac.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = effbandlab_flac.h; sourceTree = "<group>"; };
+		7057D470CDFE135D54BFC997 /* Codecs */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Codecs; path = Sources/EffBandLabStudio/Resources/Codecs; sourceTree = SOURCE_ROOT; };
+		81B36EB1EDBFEDD84A5B35B3 /* engine.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = engine.hpp; sourceTree = "<group>"; };
+		8354A8877C1693730FC3AD9B /* CompressedWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompressedWriter.swift; sourceTree = "<group>"; };
+		8C60D707E5F505FF7DF00399 /* Design.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Design.swift; sourceTree = "<group>"; };
+		930EEA72A55D64B027A2CD26 /* BandLabImportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BandLabImportSheet.swift; sourceTree = "<group>"; };
+		9775A6142A8452520F2C18B7 /* EffBandLab iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "EffBandLab iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		9937C785F9DF8A3179A0CB94 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		9E45ECDF1ADF5A01FC49157D /* ProfileBank.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileBank.swift; sourceTree = "<group>"; };
+		A178526EB53BE1907DF2D7B2 /* match.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = match.hpp; sourceTree = "<group>"; };
+		A61476FC12E17C3A73D3F078 /* Bridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Bridge.h; sourceTree = "<group>"; };
+		A6DFE3571B6DCE17DD03DEFB /* OfflineWebWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineWebWriter.swift; sourceTree = "<group>"; };
+		AA821D74B086BB9B8291B780 /* effbandlab_flac_reader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = effbandlab_flac_reader.h; sourceTree = "<group>"; };
+		AE1C5A43F2DF51B317B0A3E7 /* audio.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = audio.cpp; sourceTree = "<group>"; };
+		B6422C0A556A177F6F8D1BCA /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		B6E8B04E843E4CFE759879E3 /* profiles.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = profiles.cpp; sourceTree = "<group>"; };
+		BAB5593C25E8904FE98860CB /* StudioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioView.swift; sourceTree = "<group>"; };
+		BB76AC8ADC2522CC385D81DA /* Studio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Studio.swift; sourceTree = "<group>"; };
+		BC6F3F4D63EE0D2BC2EBEDB4 /* signals.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = signals.hpp; sourceTree = "<group>"; };
+		BF0C4A9FC90C3176599789BA /* Preview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Preview.swift; sourceTree = "<group>"; };
+		BF4064E3057700C29672905E /* EffBandLabApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EffBandLabApp.swift; sourceTree = "<group>"; };
+		C06BAB8A3809E7948E1DFEDF /* recorder.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = recorder.hpp; sourceTree = "<group>"; };
+		C7F7888E0BF782226DC55920 /* mp3_metadata.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = mp3_metadata.cpp; sourceTree = "<group>"; };
+		CE184FB1DBB187E6FE9DAD10 /* MicrophoneDevices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MicrophoneDevices.swift; sourceTree = "<group>"; };
+		D37E67001E95E74E825374CF /* fx.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = fx.hpp; sourceTree = "<group>"; };
+		D3B1060B1FBD3991B721F039 /* PacketTiming.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PacketTiming.swift; sourceTree = "<group>"; };
+		DBD00B02BD340221EB93974B /* m4a_metadata.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = m4a_metadata.cpp; sourceTree = "<group>"; };
+		DDD2C40FB2D6A7F67AF369BF /* Capture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Capture.swift; sourceTree = "<group>"; };
+		EC183385B5AF7C28985A00C4 /* Recording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recording.swift; sourceTree = "<group>"; };
+		ED7E0C70C091BF64A3066A93 /* AudioFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioFiles.swift; sourceTree = "<group>"; };
+		EDA845CEA563AC1A00541742 /* Transport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Transport.swift; sourceTree = "<group>"; };
+		F18A62F661368C2FF672E0A5 /* RecordingSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingSheet.swift; sourceTree = "<group>"; };
+		F5755D13189CA21ECFD0AB0B /* EffBandLab Mac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "EffBandLab Mac.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		F96FCBB0CAED1D39C2963F56 /* flac_crc.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = flac_crc.hpp; sourceTree = "<group>"; };
+		F9FE939F844F85919C3569A4 /* player.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = player.cpp; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		06F1A064CE979D3DFE719A23 /* EffBandLabCore */ = {
+			isa = PBXGroup;
+			children = (
+				CE0076B5C808D10007EF8285 /* include */,
+				F7F8EB62209A4DB98A8B87B4 /* src */,
+			);
+			path = EffBandLabCore;
+			sourceTree = "<group>";
+		};
+		96564CE59E9E2C65EBD59662 /* EffBandLabStudio */ = {
+			isa = PBXGroup;
+			children = (
+				C4B819DC2B0CBC352650D1BB /* Resources */,
+				ED7E0C70C091BF64A3066A93 /* AudioFiles.swift */,
+				4A7A5222F2137076B316CCF2 /* BandLabImport.swift */,
+				930EEA72A55D64B027A2CD26 /* BandLabImportSheet.swift */,
+				DDD2C40FB2D6A7F67AF369BF /* Capture.swift */,
+				8354A8877C1693730FC3AD9B /* CompressedWriter.swift */,
+				8C60D707E5F505FF7DF00399 /* Design.swift */,
+				4530EEFFAE88E2B871FAC567 /* MediaFallback.swift */,
+				CE184FB1DBB187E6FE9DAD10 /* MicrophoneDevices.swift */,
+				3C051ED5F414BF6014622164 /* Model.swift */,
+				A6DFE3571B6DCE17DD03DEFB /* OfflineWebWriter.swift */,
+				D3B1060B1FBD3991B721F039 /* PacketTiming.swift */,
+				1745B1D67DDE54126255B4E4 /* PresetBrowser.swift */,
+				2639EB7169627736620D4D7F /* PresetEditor.swift */,
+				421537AE459C428E9EDBC0DA /* PresetLibrary.swift */,
+				5939D5CD485B016AB978FC36 /* PresetTransfer.swift */,
+				BF0C4A9FC90C3176599789BA /* Preview.swift */,
+				9E45ECDF1ADF5A01FC49157D /* ProfileBank.swift */,
+				EC183385B5AF7C28985A00C4 /* Recording.swift */,
+				F18A62F661368C2FF672E0A5 /* RecordingSheet.swift */,
+				BB76AC8ADC2522CC385D81DA /* Studio.swift */,
+				BAB5593C25E8904FE98860CB /* StudioView.swift */,
+				6AD775486597EB28E5B5B3A9 /* TonePanel.swift */,
+				EDA845CEA563AC1A00541742 /* Transport.swift */,
+				29ED32C6050D4F510438A988 /* Waveform.swift */,
+				25BEE0AD1337ADC184DD5EE8 /* Worker.swift */,
+			);
+			path = EffBandLabStudio;
+			sourceTree = "<group>";
+		};
+		A90B829E952DDBFBD276E58D /* Apple */ = {
+			isa = PBXGroup;
+			children = (
+				9937C785F9DF8A3179A0CB94 /* Assets.xcassets */,
+				A61476FC12E17C3A73D3F078 /* Bridge.h */,
+				B6422C0A556A177F6F8D1BCA /* Info.plist */,
+			);
+			path = Apple;
+			sourceTree = "<group>";
+		};
+		B5170FE26BB07EDB58E8D6C7 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				BF45881B6FE7504922F90B97 /* EffBandLabApp */,
+				06F1A064CE979D3DFE719A23 /* EffBandLabCore */,
+				96564CE59E9E2C65EBD59662 /* EffBandLabStudio */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		BAAB02C0B4C6A1E2A88C3ED7 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				9775A6142A8452520F2C18B7 /* EffBandLab iOS.app */,
+				F5755D13189CA21ECFD0AB0B /* EffBandLab Mac.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		BF45881B6FE7504922F90B97 /* EffBandLabApp */ = {
+			isa = PBXGroup;
+			children = (
+				BF4064E3057700C29672905E /* EffBandLabApp.swift */,
+			);
+			path = EffBandLabApp;
+			sourceTree = "<group>";
+		};
+		C4B819DC2B0CBC352650D1BB /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				7057D470CDFE135D54BFC997 /* Codecs */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		C644C26D2DB78A61B81168D5 = {
+			isa = PBXGroup;
+			children = (
+				A90B829E952DDBFBD276E58D /* Apple */,
+				B5170FE26BB07EDB58E8D6C7 /* Sources */,
+				FB989D48D2CC8F5F72B9A4C2 /* Web */,
+				BAAB02C0B4C6A1E2A88C3ED7 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		CE0076B5C808D10007EF8285 /* include */ = {
+			isa = PBXGroup;
+			children = (
+				AA821D74B086BB9B8291B780 /* effbandlab_flac_reader.h */,
+				6B389FB3763DAE19D72EC47C /* effbandlab_flac.h */,
+				5125AA346FF89F367081CD6B /* effbandlab.h */,
+				409C5E407FE9427C9E382114 /* EffBandLabCore.h */,
+			);
+			path = include;
+			sourceTree = "<group>";
+		};
+		F7F8EB62209A4DB98A8B87B4 /* src */ = {
+			isa = PBXGroup;
+			children = (
+				622F42C4D023EB77F39C0ED9 /* analysis.cpp */,
+				6485F5E7C693215FB3B320AF /* analysis.hpp */,
+				AE1C5A43F2DF51B317B0A3E7 /* audio.cpp */,
+				052F263C2D3B026C4F2982C1 /* audio.hpp */,
+				2DAA684C351739D6C8428AEB /* capi.cpp */,
+				4B727AD50F9BDA1D7FB3AD3F /* dsp.hpp */,
+				2B1CB5697FA04E774C2E3787 /* engine.cpp */,
+				81B36EB1EDBFEDD84A5B35B3 /* engine.hpp */,
+				F96FCBB0CAED1D39C2963F56 /* flac_crc.hpp */,
+				4B42C975C6D96B6D82A822B4 /* flac_reader.cpp */,
+				146ADE63185C5EB679FBE50F /* flac_writer.cpp */,
+				D37E67001E95E74E825374CF /* fx.hpp */,
+				DBD00B02BD340221EB93974B /* m4a_metadata.cpp */,
+				533287BBF76D7855058DB8FB /* match.cpp */,
+				A178526EB53BE1907DF2D7B2 /* match.hpp */,
+				C7F7888E0BF782226DC55920 /* mp3_metadata.cpp */,
+				F9FE939F844F85919C3569A4 /* player.cpp */,
+				51C41803104CB7440CC4922D /* player.hpp */,
+				B6E8B04E843E4CFE759879E3 /* profiles.cpp */,
+				0E183B9821DA32CF263D97A2 /* profiles.hpp */,
+				6815A6888D4F3EAB2A66FC5A /* progress.hpp */,
+				C06BAB8A3809E7948E1DFEDF /* recorder.hpp */,
+				BC6F3F4D63EE0D2BC2EBEDB4 /* signals.hpp */,
+			);
+			path = src;
+			sourceTree = "<group>";
+		};
+		FB989D48D2CC8F5F72B9A4C2 /* Web */ = {
+			isa = PBXGroup;
+			children = (
+				5A00DEF59904AF1C82D3E2D3 /* demo */,
+			);
+			path = Web;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		C7036F01CB017166D58A2CEE /* EffBandLab iOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 24FAC0F2E9AC147051A0E4D5 /* Build configuration list for PBXNativeTarget "EffBandLab iOS" */;
+			buildPhases = (
+				5FD39F91A6C5E582DBEAB2F7 /* Sources */,
+				2DD5C63E5A8077F2E9F2D05F /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "EffBandLab iOS";
+			packageProductDependencies = (
+			);
+			productName = "EffBandLab iOS";
+			productReference = 9775A6142A8452520F2C18B7 /* EffBandLab iOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+		E9B2CE732857280EC4766A86 /* EffBandLab Mac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4EF6A253EB2D4C82D0E976C2 /* Build configuration list for PBXNativeTarget "EffBandLab Mac" */;
+			buildPhases = (
+				958B254FDE6A8A1DFD1148C9 /* Sources */,
+				0C568F6E763048E185A26399 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "EffBandLab Mac";
+			packageProductDependencies = (
+			);
+			productName = "EffBandLab Mac";
+			productReference = F5755D13189CA21ECFD0AB0B /* EffBandLab Mac.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A6A7D15DC183CC2075C3EF5D /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					C7036F01CB017166D58A2CEE = {
+						ProvisioningStyle = Automatic;
+					};
+					E9B2CE732857280EC4766A86 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 6A4DDBFE660BA309509446E9 /* Build configuration list for PBXProject "EffBandLab" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = C644C26D2DB78A61B81168D5;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = BAAB02C0B4C6A1E2A88C3ED7 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				E9B2CE732857280EC4766A86 /* EffBandLab Mac */,
+				C7036F01CB017166D58A2CEE /* EffBandLab iOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0C568F6E763048E185A26399 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E4B0D9B0ED672039F914BB8A /* Assets.xcassets in Resources */,
+				29418927B7D698734098407E /* Codecs in Resources */,
+				F3343E78946D2B1A3A201E7F /* demo in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		2DD5C63E5A8077F2E9F2D05F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B213B788CFB406A83E33C749 /* Assets.xcassets in Resources */,
+				31B1C3355A9150EFC8BE9F75 /* Codecs in Resources */,
+				D6821314A684C38AE31BD066 /* demo in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		5FD39F91A6C5E582DBEAB2F7 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0FCCF9A60A0A7D1E01A22486 /* AudioFiles.swift in Sources */,
+				BD06F3B935B5E87E5F2A8C54 /* BandLabImport.swift in Sources */,
+				F195611F67F829E7502E683A /* BandLabImportSheet.swift in Sources */,
+				CCE02F4A7D9AC2764B01EAC3 /* Capture.swift in Sources */,
+				25130C37BCDC32AD48ABD788 /* CompressedWriter.swift in Sources */,
+				885C1E6BD09DB0EEF39CD9CD /* Design.swift in Sources */,
+				66316BF0999377CE02A82607 /* EffBandLabApp.swift in Sources */,
+				2D6030D75F050017A0E48F6B /* MediaFallback.swift in Sources */,
+				4FC265860C59C275F2D6A0AC /* MicrophoneDevices.swift in Sources */,
+				06E446E5F60E9A4895FAC6A9 /* Model.swift in Sources */,
+				85F83FEDE42C9D020604E33E /* OfflineWebWriter.swift in Sources */,
+				538BBC4EA75024390594F261 /* PacketTiming.swift in Sources */,
+				53556F345F431196B26F114E /* PresetBrowser.swift in Sources */,
+				28664E9AE9E7DC188BDD2331 /* PresetEditor.swift in Sources */,
+				1BCEDDD947F6E97F58A58B7C /* PresetLibrary.swift in Sources */,
+				B80240AD13B58D072B75625A /* PresetTransfer.swift in Sources */,
+				DB036AC3B9A1934185BBDB12 /* Preview.swift in Sources */,
+				B5B071839996CE15EC2F3129 /* ProfileBank.swift in Sources */,
+				89DD9A23E634AA744F28CFF6 /* Recording.swift in Sources */,
+				DF791763768005DC2879707F /* RecordingSheet.swift in Sources */,
+				A001F670AC29E0126A0F54C1 /* Studio.swift in Sources */,
+				8F3B1A1B7A884BE29EA84210 /* StudioView.swift in Sources */,
+				1DC21A199277F2FBB9ADE3C8 /* TonePanel.swift in Sources */,
+				B6831E3069B4A77F7F222D17 /* Transport.swift in Sources */,
+				CB0B2EE089881F34B3D78296 /* Waveform.swift in Sources */,
+				A64D8917F524643705ECF252 /* Worker.swift in Sources */,
+				107B98EBA1DE65F706D1C7D0 /* analysis.cpp in Sources */,
+				048D0E12636995C273C42419 /* audio.cpp in Sources */,
+				E7479F52F1FD69D97178E6DF /* capi.cpp in Sources */,
+				FFDDF6CEECA743A404670B0F /* engine.cpp in Sources */,
+				F3C47B028BD8164E0F9752B1 /* flac_reader.cpp in Sources */,
+				20126840B99F198FC8A0F1CC /* flac_writer.cpp in Sources */,
+				AF8086143C6B30FF7B4C6ACC /* m4a_metadata.cpp in Sources */,
+				2A4FFDD89BFC4E4B0A346271 /* match.cpp in Sources */,
+				A61AF75480E631C40AE88375 /* mp3_metadata.cpp in Sources */,
+				1BB6035C45BA31C05DC666FF /* player.cpp in Sources */,
+				B123F81DCD901E433B22E478 /* profiles.cpp in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		958B254FDE6A8A1DFD1148C9 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				005521C0350E77FF5588D139 /* AudioFiles.swift in Sources */,
+				2889C387EE8BE5315D6C7F78 /* BandLabImport.swift in Sources */,
+				773A4EA8ECB95DFCC646FDDA /* BandLabImportSheet.swift in Sources */,
+				8FC361280F77838DB724E489 /* Capture.swift in Sources */,
+				4145C85F8E79B398D895AA23 /* CompressedWriter.swift in Sources */,
+				2D2689F8F1ADD3065E597A53 /* Design.swift in Sources */,
+				CAEB935A2166039ED3ED645F /* EffBandLabApp.swift in Sources */,
+				F5B114E90FEAD47D2A66D199 /* MediaFallback.swift in Sources */,
+				5EB1EBEFD025274F019E5C69 /* MicrophoneDevices.swift in Sources */,
+				81355A7B9A54ADF247F6D0E8 /* Model.swift in Sources */,
+				30256A2D39C49DFFE3DB92DF /* OfflineWebWriter.swift in Sources */,
+				23C5186A3E647BDDB9CAF1AF /* PacketTiming.swift in Sources */,
+				BB4A237A1F98BBE494C40013 /* PresetBrowser.swift in Sources */,
+				B7A4D471C8E3A2A15F00DB94 /* PresetEditor.swift in Sources */,
+				79AE38F203E46FA4221BEA33 /* PresetLibrary.swift in Sources */,
+				B3FF61F31ADB836CC8D1ECDA /* PresetTransfer.swift in Sources */,
+				21DD94871C4248961AE2C9B6 /* Preview.swift in Sources */,
+				F7BBBAA524AA85FA595473DE /* ProfileBank.swift in Sources */,
+				651F9C4A0DB6BFE90750EC31 /* Recording.swift in Sources */,
+				91A2E93DE2DC48F11BD4F0EC /* RecordingSheet.swift in Sources */,
+				40C993CD47642B337E842798 /* Studio.swift in Sources */,
+				48A65AF24E3A01233751540D /* StudioView.swift in Sources */,
+				D14B87C1CF572C8C542135A0 /* TonePanel.swift in Sources */,
+				7328EE0D4A944239FDAF6BF3 /* Transport.swift in Sources */,
+				9051DA7DF4870093BBA7564C /* Waveform.swift in Sources */,
+				8410CF34331509A8F6BD227A /* Worker.swift in Sources */,
+				62BB1EA31A683B0CA2028CB6 /* analysis.cpp in Sources */,
+				9CCAD5CB2688480CFCE10148 /* audio.cpp in Sources */,
+				4D5E38CCCE7EECE9AE611CFD /* capi.cpp in Sources */,
+				3BCEB8BCFFDEF1CAB85D1D7B /* engine.cpp in Sources */,
+				00FD9363159EA6A208101626 /* flac_reader.cpp in Sources */,
+				3A00E3B6207B7FB0681F8E25 /* flac_writer.cpp in Sources */,
+				F9E6275E1B85C655523000CE /* m4a_metadata.cpp in Sources */,
+				8AEAE9F68EDCEF6267E44011 /* match.cpp in Sources */,
+				DBD7BEBC0B9B85BEBE852035 /* mp3_metadata.cpp in Sources */,
+				A41C112EA4F6641C4DF73739 /* player.cpp in Sources */,
+				D4EA5CBD88EA75CB36317B61 /* profiles.cpp in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		009A7CF520F6633AD3D93E26 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = Apple/Info.plist;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		014517A854EE7E777A78A556 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++20";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 3;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/Sources/EffBandLabCore/include";
+				INFOPLIST_FILE = Apple/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.effbandlab.studio;
+				PRODUCT_NAME = EffBandLab;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OBJC_BRIDGING_HEADER = Apple/Bridge.h;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		1AE7452971C6B5D1FB4711B9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_AUDIO_INPUT = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_USER_SELECTED_FILES = readwrite;
+				INFOPLIST_FILE = Apple/Info.plist;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
+				INFOPLIST_KEY_NSHighResolutionCapable = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		501027165E604304093C43DD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_AUDIO_INPUT = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_USER_SELECTED_FILES = readwrite;
+				INFOPLIST_FILE = Apple/Info.plist;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
+				INFOPLIST_KEY_NSHighResolutionCapable = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		5BF9EB5F10F1BDF710FE1947 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++20";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 1;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/Sources/EffBandLabCore/include";
+				INFOPLIST_FILE = Apple/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.effbandlab.studio;
+				PRODUCT_NAME = EffBandLab;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OBJC_BRIDGING_HEADER = Apple/Bridge.h;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		98405B08EA204840A0EE5E16 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = Apple/Info.plist;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		24FAC0F2E9AC147051A0E4D5 /* Build configuration list for PBXNativeTarget "EffBandLab iOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				009A7CF520F6633AD3D93E26 /* Debug */,
+				98405B08EA204840A0EE5E16 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		4EF6A253EB2D4C82D0E976C2 /* Build configuration list for PBXNativeTarget "EffBandLab Mac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1AE7452971C6B5D1FB4711B9 /* Debug */,
+				501027165E604304093C43DD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		6A4DDBFE660BA309509446E9 /* Build configuration list for PBXProject "EffBandLab" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5BF9EB5F10F1BDF710FE1947 /* Debug */,
+				014517A854EE7E777A78A556 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A6A7D15DC183CC2075C3EF5D /* Project object */;
+}

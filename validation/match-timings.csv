@@ -1,0 +1,4 @@
+rate,source_seconds,render_seconds,render_x,match_seconds,match_x,max_poll_gap_ms,initial_error_lu,final_error_lu
+44100,12,0.0534,224.9,0.2355,51.0,1.255,9.0273,0.0000
+48000,12,0.0540,222.3,0.2483,48.3,1.348,9.0323,0.0000
+96000,12,0.1087,110.3,0.5101,23.5,2.190,9.0183,0.0000

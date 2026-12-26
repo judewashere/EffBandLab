@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EffBandLab input checks</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+  main { padding: 24px; max-width: 730px; margin: 0 auto }
+  main p, pre { margin-block: 16px; font-size: 15px; line-height: 1.6; white-space: pre-wrap }
+  pre { color: #99eac8 }
+  [data-verdict=fail] { color: #ffac90 }
+</style>
+<main>
+  <h1>Microphone input checks</h1>
+  <p>Two simulated inputs and a silent Web Audio signal. No hardware permission or playback.</p>
+  <button id="run" type="button" disabled>Run input checks</button>
+  <pre id="report" role="status"></pre>
+</main>
+<script type="module">
+import {createMasteringEngine} from '../engine/index.js';
+import {bindRecorder} from '../recorder.js';
+const $ = id=>document.getElementById(id);
+const log = $('report');
+const line = text=>{ log.textContent += text + '\n'; };
+function require(value, reason) { if (!value) throw Error(reason); }
+function fail(error) {
+  log.dataset.verdict='fail';
+  line('FAIL ' + error.message + ' ' + ($('micStatus')?.textContent ?? ''));
+  if ($('capture')?.open) $('cancelTake').click();
+}
+async function waitFor(condition, label) {
+  const deadline = performance.now() + 14000;
+  while (!condition()) {
+    require(performance.now() < deadline, 'Timeout at ' + label);
+    await new Promise(resolve=>setTimeout(resolve,30));
+  }
+}
+const one = {kind:'audioinput',deviceId:'test-internal',label:'Simulated internal mic',groupId:'group1'};
+const usb = {kind:'audioinput',deviceId:'test-usb',label:'Simulated USB mic',groupId:'group2'};
+const devices = new EventTarget(), captures = [], tracks = [];
+let ctx, engine, allowed = false, plugged = false, saved, oscillator;
+devices.getSupportedConstraints = () => ({deviceId:true});
+devices.enumerateDevices = async () => allowed ? (plugged ? [usb,one] : [one]) : [{kind:'audioinput',deviceId:'',label:''}];
+devices.getUserMedia = async ({audio}) => {
+  const id = audio?.deviceId?.exact;
+  const selected = id === usb.deviceId && plugged ? usb : one;
+  captures.push(selected.deviceId);
+  allowed = true;
+  const dest = ctx.createMediaStreamDestination();
+  const signal = ctx.createGain();
+  signal.gain.value = .125;
+  oscillator.connect(signal);
+  signal.connect(dest);
+  const track = dest.stream.getAudioTracks()[0];
+  Object.defineProperties(track,{
+    label:{value:selected.label}, getSettings:{value:()=>({...selected,sampleRate:ctx.sampleRate})}
+  });
+  tracks.push(track);
+  return dest.stream;
+};
+function connect(value) {
+  plugged = value;
+  devices.dispatchEvent(new Event('devicechange'));
+}
+async function run() {
+  $('run').disabled = true;
+  try {
+    require(navigator.mediaDevices === devices, 'Synthetic inputs unavailable');
+    ctx = new AudioContext();
+    await ctx.resume();
+    oscillator = ctx.createOscillator();
+    oscillator.frequency.value = 997;
+    oscillator.start();
+    $('recordHome').click();
+    await waitFor(()=>!$('findMics').hidden, 'device discovery');
+    require(!captures.length,'Opening dialog requested access');
+    $('findMics').click();
+    await waitFor(()=>$('micSource').options.length === 2, 'identification');
+    require(tracks.length === 1 && tracks[0].readyState === 'ended','Identification stream still live');
+    line('PASS Finding inputs released its stream.');
+    connect(true);
+    await waitFor(()=>$('micSource').options.length === 3,'hot-plug');
+    $('micSource').value = usb.deviceId;
+    $('micSource').dispatchEvent(new Event('change'));
+    connect(false);
+    await waitFor(()=>$('recordStart').disabled,'disconnection');
+    connect(true);
+    await waitFor(()=>!$('recordStart').disabled,'reconnection');
+    require($('micSource').value === usb.deviceId, 'Lost input selection');
+    line('PASS USB input detached and reattached.');
+    $('recordStart').click();
+    await waitFor(()=>!$('recordStop').hidden,'start');
+    require($('activeMic').textContent === usb.label && captures[1] === usb.deviceId,'Wrong input');
+    await waitFor(()=>parseFloat($('recordTime').textContent.split(':')[1]) >= 1.5,'recorded audio');
+    $('recordStop').click();
+    await waitFor(()=>!$('keepTake').hidden,'finish');
+    require(captures.length === 2 && tracks.every(t => t.readyState === 'ended'),'Open recording stream');
+    $('keepTake').click();
+    await waitFor(()=>!!saved,'add layer');
+    require(!('deviceId' in saved || 'deviceLabel' in saved),'Device identity entered audio');
+    const max = saved.left.reduce((peak,s)=>Math.max(peak,Math.abs(s)),0);
+    require(max>.03 && max<.3, 'Calibration level outside range, peak '+max);
+    line('PASS USB take, '+saved.left.length+' frames at '+saved.sampleRate+' Hz.');
+    const mix = await engine.mixLayers([{track:saved,offset:.25}],saved.sampleRate,1440000);
+    const pad = Math.round(.25*saved.sampleRate);
+    require(mix.left.length === pad+saved.left.length && mix.left.subarray(0,pad).every(s=>s===0),'Bad offset');
+    require(saved.left.every((s,i)=>mix.left[i+pad]===s && mix.right[i+pad]===s),'Changed samples');
+    await engine.load(mix);
+    const master = await engine.render(engine.defaults);
+    const wave = await engine.encodeWav(master,24);
+    const decoded = await engine.decodePcm(wave,1440000);
+    require(decoded.left.length === mix.left.length && decoded.left.some(s=>Math.abs(s)>.01),'Bad master');
+    line('PASS Offset, stereo mix and 24-bit master.');
+    line('All input checks passed.');
+    log.dataset.verdict = 'pass';
+  } catch (error) { fail(error); }
+  finally {
+    tracks.forEach(t => t.stop());
+    oscillator?.stop();
+    engine?.dispose();
+    await ctx?.close();
+  }
+}
+try {
+  // This harness never calls the real getUserMedia, even if the override fails.
+  require(['localhost','127.0.0.1','[::1]'].includes(location.hostname),'Run on localhost only.');
+  Object.defineProperty(navigator,'mediaDevices',{value:devices,configurable:false});
+  require(navigator.mediaDevices === devices,'Cannot install synthetic devices');
+  const response = await fetch('../index.html');
+  const html = new DOMParser().parseFromString(await response.text(),'text/html');
+  for (const id of ['capture','recordHome','recordPlayer','recordLayer']) {
+    const element = document.importNode(html.getElementById(id), true);
+    document.body.append(element);
+  }
+  engine = await createMasteringEngine();
+  const sync = bindRecorder({engine, preview:{pause(){}, time:0, unlock:async()=>ctx},
+    mixer:{count:0,frames:0},frameLimit:1440000,keep(clip){saved=clip;return true;}});
+  sync(false);
+  for (const id of ['recordHome','recordPlayer','recordLayer']) $(id).hidden = true;
+  $('run').disabled = false;
+  $('run').onclick = run;
+} catch(error) { fail(error); }
+</script>
+</html>

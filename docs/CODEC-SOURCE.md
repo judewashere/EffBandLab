@@ -1,0 +1,22 @@
+# EffBandLab encoder sources
+
+These two unmodified upstream archives correspond to the MP3 and AAC encoders in EffBandLab. The downloadable archive includes both C bridges, build recipes, notices and JavaScript bindings under `Web/codecs/`. The app loads each encoder as a separate WebAssembly module. You can replace either module in a local copy of the static site.
+
+| Encoder | Upstream source and credit | Identity check |
+| --- | --- | --- |
+| MP3 | [LAME project](https://lame.sourceforge.io/) · [LAME 3.100 source](https://sourceforge.net/projects/lame/files/lame/3.100/lame-3.100.tar.gz/download) | The archive SHA-256 matches SourceForge and the Mediabunny MP3 build record. |
+| AAC-LC | [FFmpeg developers](https://ffmpeg.org/) · [source archive](https://codeload.github.com/FFmpeg/FFmpeg/tar.gz/60a2818f76dcd1fee3155b1791304af104a0fc1b) | The archive comment identifies [commit 60a2818f76dcd1fee3155b1791304af104a0fc1b](https://github.com/FFmpeg/FFmpeg/commit/60a2818f76dcd1fee3155b1791304af104a0fc1b). The 11,058 files and executable flags reconstruct [Git tree ebd9c9837715adf94112572e7b1b44a363984068](https://api.github.com/repos/FFmpeg/FFmpeg/git/trees/ebd9c9837715adf94112572e7b1b44a363984068). |
+
+In a project checkout, run `(cd vendor/codec-sources && shasum -a 256 -c SHA256SUMS)`. In the standalone codec ZIP, extract the files and run `shasum -a 256 -c SHA256SUMS` beside the tarballs. The FFmpeg checksum records this specific gzip download. If GitHub regenerates its archive, compare the underlying Git tree.
+
+[Vanilagy and Mediabunny contributors](https://github.com/Vanilagy/mediabunny) supplied the WebAssembly modules and C bridges in [MP3 encoder 1.66.0](https://www.npmjs.com/package/@mediabunny/mp3-encoder/v/1.66.0) and [AAC encoder 1.66.0](https://www.npmjs.com/package/@mediabunny/aac-encoder/v/1.66.0). Each `Web/codecs/third-party/{lame,aac}/UPSTREAM.md` records its exact configure and link options and original WASM checksum. EffBandLab’s bundled modules matched those checksums. Both upstream archives retain their notices. The source package also contains LAME’s `COPYING` and `LICENSE`, FFmpeg’s `COPYING.LGPLv2.1` and `LICENSE.md`, and the MPL 2.0 notices for the bridges.
+
+## Rebuild or replace an encoder
+
+1. Extract the selected tarball with `tar -xzf filename.tar.gz` in a fresh directory. Activate [Emscripten](https://emscripten.org/docs/getting_started/downloads.html) 4.0.21, the toolchain recorded by Mediabunny. Follow the matching `UPSTREAM.md` in the EffBandLab source package. For a local replacement, change `-s SINGLE_FILE=1` to `-s SINGLE_FILE=0` in the bridge link command to emit separate JS and WASM files.
+2. **LAME** — run the MP3 recipe in the extracted directory. In a separate work folder, put `libmp3lame/.libs/libmp3lame.a` in `build/`, `include/lame.h` in `lib/` and the supplied `third-party/lame/lame-bridge.c` in `src/`. Run the MP3 bridge command from that folder.
+3. **FFmpeg** — point `FFMPEG_PATH` at the extracted source tree. The AAC recipe enables the AAC encoder and builds the static `libavcodec` and `libavutil` libraries. The clean step only applies to an already configured tree. For the link step, use a work folder with `build/` and the supplied `third-party/aac/bridge.c` in `src/`.
+4. Compare the generated JS glue with `Web/codecs/wasm.js`. Align the import names, exported functions and memory bindings for your build. Base64-encode the new WASM as a single line. In a working copy of EffBandLab, replace the string in `Web/codecs/lame-data.js` (`lameData`) or `Web/codecs/aac-data.js` (`aacData`). Update the source attribution and checksums for your version. Running `Web/codecs/generate.mjs` without `--check` restores the pinned package assets and overwrites local replacements.
+5. From the EffBandLab root, run `node Web/tests/compressed.mjs` on macOS with FFmpeg and ffprobe installed. Run `python3 scripts/build-web.py` to regenerate the web editions and Apple resources. Rebuild the Apple app in Xcode for the updated resources to take effect.
+
+In the project, `python3 scripts/check-source.py` verifies the checked-in libraries and WebAssembly hashes without a network connection. `python3 scripts/package-source.py` writes the project source and a separate `dist/EffBandLab-Codec-Source.zip`. The archive checks verify source identity and the original packaged module hashes. They do not compile downloaded source. The project license applies only to the original EffBandLab portions of the bindings and documentation. Retain the bundled upstream licenses.

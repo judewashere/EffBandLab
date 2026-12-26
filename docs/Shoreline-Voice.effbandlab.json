@@ -1,0 +1,17 @@
+{
+  "format": "effbandlab.preset",
+  "version": 1,
+  "name": "Shoreline Voice",
+  "controls": {
+    "profile": 5,
+    "intensity": 48,
+    "autoGain": false,
+    "inputGain": -6,
+    "low": -0.8,
+    "mid": 1.3,
+    "high": -0.7,
+    "eqEnabled": true,
+    "ceiling": -1.5,
+    "matchAmount": 70
+  }
+}

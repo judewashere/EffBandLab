@@ -1,0 +1,13 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node verify.mjs && node compressed.mjs && node bridge.mjs && node media-imports.mjs && node presets.mjs && node bandlab.mjs && node recorder.mjs && node microphones.mjs && node layers.mjs && node studio.mjs && node cache.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "29.1.1"
+  },
+  "overrides": {
+    "lru-cache": "11.6.0"
+  }
+}

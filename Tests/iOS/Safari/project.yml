@@ -1,0 +1,34 @@
+name: EffSafari
+settings:
+  base:
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    SWIFT_VERSION: "5.0"
+    GENERATE_INFOPLIST_FILE: YES
+    PRODUCT_BUNDLE_IDENTIFIER: "com.effbandlab.validation.$(TARGET_NAME)"
+targets:
+  SafariHost:
+    type: application
+    platform: iOS
+    sources: [Host.swift]
+    settings:
+      base:
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+  SafariFlow:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [test]
+    dependencies:
+      - target: SafariHost
+    settings:
+      base:
+        TEST_TARGET_NAME: SafariHost
+schemes:
+  Safari:
+    build:
+      targets:
+        SafariHost: all
+        SafariFlow: [test]
+    test:
+      targets:
+        - SafariFlow
