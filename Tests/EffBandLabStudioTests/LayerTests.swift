@@ -154,6 +154,175 @@ final class LayerTests: XCTestCase {
         XCTAssertEqual(studio.arrangement, prior)
     }
 
+    func testLastRemovalStopsPlaybackAndUndoRestoresMixWithoutTouchingSavedWork() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let suite = "EffBandLab.RemovalTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let output = SilentOutput()
+        let studio = Studio(presets: PresetLibrary(defaults: defaults), output: output)
+        let file = try StagedFile(format: .wav32)
+        try SilentOutput.source(96_000).write(to: file.url, format: .wav32)
+        let originalBytes = try Data(contentsOf: file.url)
+        studio.load(file.url)
+        await studio.waitForIdle()
+        let track = try XCTUnwrap(studio.track)
+        try studio.replace([gain(-7)], on: .track)
+        studio.controls = Controls(profile: 3, intensity: 75, inputGain: -6, low: -2, fx: [gain(-4)])
+        try studio.savePreset(name: "Keep this sound")
+        let preset = try XCTUnwrap(studio.selectedPreset)
+        studio.tempo = TempoGrid(bpm: 138, beatsPerBar: 3, subdivision: 2, showGrid: true, click: true, countInBars: 1)
+        studio.looping = true
+        studio.levelMatch = true
+        studio.original = true
+        studio.format = .wav32
+        studio.exportRate = 44_100
+        studio.loadReference(file.url)
+        await studio.waitForIdle()
+        XCTAssertNil(studio.error)
+        let reference = try XCTUnwrap(studio.reference)
+        let tempo = studio.tempo
+        let state = studio.arrangement
+        let files = ProjectFiles(directory: folder)
+        studio.presentBackups(files: files)
+        let backups = try XCTUnwrap(studio.backups)
+        await backups.waitForIdle()
+        backups.snapshot()
+        await backups.waitForIdle()
+        let saved = try XCTUnwrap(backups.snapshots.first)
+        studio.backups = nil
+        studio.seek(0.2)
+        studio.togglePlay()
+        _ = try output.read(720)
+        studio.refresh()
+        let position = studio.position
+        XCTAssertTrue(output.running)
+        studio.controls.mid = 1.5 // Measurement is in flight when removed.
+        let controls = studio.controls
+        studio.showLayers = true
+        studio.arrange(.remove)
+        await studio.waitForIdle()
+        XCTAssertEqual(studio.arrangement, Arrangement())
+        XCTAssertNil(studio.track)
+        XCTAssertNil(studio.reference)
+        XCTAssertNil(studio.mix)
+        XCTAssertNil(studio.waveform)
+        XCTAssertNil(studio.analysis)
+        XCTAssertNil(studio.selectedPreset)
+        XCTAssertFalse(studio.ready || studio.locked || studio.updating || studio.liveReady || studio.playing)
+        XCTAssertFalse(studio.showLayers || studio.levelMatch || studio.looping || studio.original)
+        XCTAssertFalse(output.running)
+        XCTAssertEqual(track.player.meters.playing, 0)
+        XCTAssertEqual(studio.position, 0)
+        XCTAssertEqual(studio.meterLeft, -120)
+        XCTAssertTrue(studio.inserts.isEmpty)
+        XCTAssertEqual(studio.controls, Controls())
+        XCTAssertEqual(studio.tempo, TempoGrid())
+        XCTAssertEqual(studio.exportRate, 0)
+        XCTAssertNotNil(studio.previousRecording?.removedSettings)
+        let mic = try SyntheticInput()
+        studio.presentRecording(device: mic)
+        let recording = try XCTUnwrap(studio.recording)
+        XCTAssertNil(recording.backing)
+        XCTAssertEqual(recording.tempo, TempoGrid())
+        XCTAssertEqual(mic.authorizations, 0)
+        recording.discard()
+        studio.recording = nil
+        studio.undoRecording()
+        await studio.waitForIdle()
+        XCTAssertNil(studio.error)
+        XCTAssertEqual(studio.arrangement, state)
+        XCTAssertTrue(studio.track?.audio === track.audio)
+        XCTAssertTrue(studio.reference?.audio === reference.audio)
+        XCTAssertEqual(studio.selectedPresetID, preset.id)
+        XCTAssertEqual(studio.controls, controls)
+        XCTAssertEqual(studio.mix?.settings.match_enabled, 1)
+        XCTAssertEqual(studio.tempo, tempo)
+        XCTAssertEqual(studio.format, .wav32)
+        XCTAssertEqual(studio.exportRate, 44_100)
+        XCTAssertTrue(studio.levelMatch && studio.looping && studio.original && studio.ready && studio.liveReady)
+        XCTAssertFalse(studio.playing || output.running)
+        XCTAssertEqual(studio.position, position, accuracy: 0.0001)
+        XCTAssertEqual(try Data(contentsOf: file.url), originalBytes)
+        XCTAssertEqual(PresetLibrary(defaults: defaults).entries.first, preset)
+        let onDisk = try await files.read(saved)
+        XCTAssertEqual(onDisk.controls, preset.controls)
+        XCTAssertEqual(onDisk.arrangement.selected?.inserts, state.selected?.inserts)
+    }
+
+    func testRemoveFirstToEmptyAndUndoEveryRemovalPlusPrecedingEdit() async throws {
+        let studio = try await SilentOutput().load(SilentOutput.source(2_400))
+        for _ in 1..<Arrangement.limit {
+            studio.arrange(.duplicate)
+            await studio.waitForIdle()
+        }
+        let original = studio.arrangement
+        try studio.changeLayer(try XCTUnwrap(original.active), .pan(0.5))
+        var states: [Arrangement] = []
+        for _ in 0..<Arrangement.limit {
+            let first = try XCTUnwrap(studio.arrangement.layers.first)
+            studio.selectLayer(first.id)
+            states.append(studio.arrangement)
+            studio.arrange(.remove)
+            await studio.waitForIdle()
+            XCTAssertNil(studio.error)
+            XCTAssertFalse(studio.arrangement.layers.contains { $0.id == first.id })
+        }
+        XCTAssertEqual(studio.arrangement, Arrangement())
+        var blank = studio.arrangement
+        XCTAssertThrowsError(try blank.remove())
+        XCTAssertEqual(studio.previousRecording?.olderLayers.count, Arrangement.limit)
+        XCTAssertTrue(studio.previousRecording?.olderLayers.allSatisfy { $0.audio == nil && $0.olderLayers.isEmpty } == true)
+        for state in states.reversed() {
+            studio.undoRecording()
+            await studio.waitForIdle()
+            XCTAssertEqual(studio.arrangement, state)
+            XCTAssertTrue(studio.ready)
+        }
+        studio.undoRecording()
+        await studio.waitForIdle()
+        XCTAssertEqual(studio.arrangement, original)
+        XCTAssertNil(studio.previousRecording)
+    }
+
+    func testCancelledRemovalAndFailedNewLoadKeepTheRightUndo() async throws {
+        let studio = try await SilentOutput().load(SilentOutput.source(4_800))
+        let state = studio.arrangement
+        studio.arrange(.remove)
+        studio.cancelOperation()
+        await studio.waitForIdle()
+        XCTAssertEqual(studio.arrangement, state)
+        XCTAssertNil(studio.previousRecording)
+        try studio.replace([gain(-8)], on: .track)
+        try studio.replace([gain(-3)], on: .master)
+        studio.arrange(.remove)
+        await studio.waitForIdle()
+        studio.load(FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav"))
+        await studio.waitForIdle()
+        XCTAssertNil(studio.pendingReplacement)
+        XCTAssertNotNil(studio.error)
+        XCTAssertNotNil(studio.previousRecording?.removedSettings)
+        studio.error = nil
+        studio.undoRecording()
+        studio.cancelOperation()
+        await studio.waitForIdle()
+        XCTAssertNotNil(studio.previousRecording?.removedSettings)
+        XCTAssertNil(studio.track)
+        let fresh = try StagedFile(format: .wav32)
+        try SilentOutput.source(2_000, rate: 8_000).write(to: fresh.url, format: .wav32)
+        studio.load(fresh.url)
+        await studio.waitForIdle()
+        XCTAssertTrue(studio.ready)
+        XCTAssertNil(studio.pendingReplacement)
+        XCTAssertNil(studio.previousRecording)
+        XCTAssertEqual(studio.track?.rate, 8_000)
+        XCTAssertTrue(studio.inserts.isEmpty)
+        XCTAssertEqual(studio.controls, Controls())
+    }
+
     func testSamplerCopiesAtPlayheadAndReplacesOnlySelectedLayer() async throws {
         let output = SilentOutput()
         let studio = try await output.load(SilentOutput.source(32_000))
@@ -330,6 +499,31 @@ final class LayerTests: XCTestCase {
         XCTAssertTrue(studio.ready)
         XCTAssertTrue(studio.liveReady)
         XCTAssertEqual(studio.arrangement, before)
+        XCTAssertNil(studio.error)
+
+        // Clearing the last layer must not trap a rejected rack in an
+        // undo record that can never be loaded to correct its settings.
+        studio.arrange(.remove)
+        await studio.waitForIdle()
+        let single = studio.arrangement
+        try studio.replace(Array(repeating: echo, count: 6), on: .track)
+        await studio.waitForIdle()
+        XCTAssertNotNil(studio.error)
+        studio.error = nil
+        let rejected = studio.arrangement
+        studio.arrange(.remove)
+        await studio.waitForIdle()
+        XCTAssertNil(studio.track)
+        studio.undoRecording()
+        await studio.waitForIdle()
+        XCTAssertEqual(studio.arrangement, rejected)
+        XCTAssertNotNil(studio.error)
+        XCTAssertFalse(studio.liveReady || studio.ready || studio.playing || output.running)
+        studio.error = nil
+        studio.undoRecording()
+        await studio.waitForIdle()
+        XCTAssertEqual(studio.arrangement, single)
+        XCTAssertTrue(studio.ready)
         XCTAssertNil(studio.error)
     }
 

@@ -296,6 +296,28 @@ export async function productionChecks({$, click, input, idle, until, save, cont
     console.log('Track + master monitoring, safe close during capture and independently routed key layers passed.');
     assert(!JSON.stringify([...storage.values()]).includes('Stereo test signal'),'Stored a track with a preset');
     console.log('Sampler frame edits, undo, dry audition, four-note recording, layer commit and restoration passed.');
+
+    const beforeClear = await (await save(32)).blob.arrayBuffer();
+    click('play');
+    await until(()=>$('play').getAttribute('aria-label')==='Pause','live playback before emptying');
+    assert.equal($('liveMode').dataset.mode,'worklet');
+    traffic.length = 0;
+    click('deleteLayer');
+    assert(!$('measureNote').hidden);
+    click('deleteLayer');
+    await until(()=>!$('undoRemoval').disabled,'clear live draft');
+    assert($('liveMode').hidden && $('measureNote').hidden && $('export').disabled);
+    assert.equal($('play').getAttribute('aria-label'),'Play');
+    assert(traffic.includes('unload') && !traffic.includes('render'));
+    click('undoRemoval');
+    await idle();
+    assert.equal($('layerList').children.length,1);
+    assert.equal($('play').getAttribute('aria-label'),'Play');
+    click('undoLayer');
+    await idle();
+    assert.equal($('layerList').children.length,2);
+    assert.deepEqual(await (await save(32)).blob.arrayBuffer(),beforeClear);
+    console.log('Removed both layers during live processing and recovered both racks and the exact master.');
   } finally {
     window.dispatchEvent(new window.Event('pagehide'));
     Worker.prototype.postMessage = post;

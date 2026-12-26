@@ -127,8 +127,12 @@ struct Arrangement: Sendable, Equatable {
     }
 
     mutating func remove() throws {
-        guard layers.count > 1, let index = layers.firstIndex(where: { $0.id == active }) else {
-            throw StudioError("Keep at least one audio layer in the mix.")
+        guard let index = layers.firstIndex(where: { $0.id == active }) else {
+            throw StudioError("Select a layer to remove.")
+        }
+        if layers.count == 1 {
+            self = Arrangement()
+            return
         }
         layers.remove(at: index)
         active = layers[min(index, layers.count - 1)].id

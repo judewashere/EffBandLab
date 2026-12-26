@@ -445,10 +445,22 @@ struct RecordedTake: Identifiable, Sendable {
     func waitForIdle() async { await task?.value }
 }
 
-/// Hold one previous arrangement, including the dry reference and selection.
-/// No historical preview graph or mastered buffers are retained for undo.
+/// A blank session starts with fresh controls. Restore these together with
+/// the dry arrangement, before rebuilding its live preview.
+struct RemovedMixSettings: Sendable {
+    let controls: Controls
+    let bypassedMaster: [FXStage]?
+    let preset: UUID?
+    let tempo: TempoGrid
+    let loop, match: Bool
+    let format: ExportFormat
+    let exportRate: Double
+}
+
+/// Most edits have one undo. Consecutive layer removals also retain earlier
+/// arrangements, sharing their dry assets without retaining mixed timelines.
 struct PreviousRecording: Sendable {
-    let audio: StereoPCM
+    var audio: StereoPCM?
     let title: String
     let codec: String?
     let channels: Int
@@ -460,6 +472,23 @@ struct PreviousRecording: Sendable {
     var samplerUndo = false
     var layerUndo = false
     var liveEdit = false
+    var removedSettings: RemovedMixSettings?
+    var olderLayers: [PreviousRecording] = []
+
+    mutating func retainEarlierLayer(_ previous: PreviousRecording?) {
+        guard var earlier = previous, earlier.layerUndo else { return }
+        olderLayers = earlier.olderLayers
+        earlier.olderLayers = []
+        earlier.audio = nil
+        olderLayers.append(earlier)
+    }
+
+    var earlierLayer: PreviousRecording? {
+        var remaining = olderLayers
+        guard var earlier = remaining.popLast() else { return nil }
+        earlier.olderLayers = remaining
+        return earlier
+    }
 }
 
 extension StudioWorker {
@@ -472,7 +501,10 @@ extension StudioWorker {
 
     func restore(_ previous: PreviousRecording) throws -> Track {
         try Task.checkCancellation()
-        return try Track(previous.audio, title: previous.title, channels: previous.channels, codec: previous.codec,
+        guard let audio = previous.audio else {
+            return try timeline(previous.project, name: previous.title, codec: previous.codec, keepName: true)
+        }
+        return try Track(audio, title: previous.title, channels: previous.channels, codec: previous.codec,
                          sampleSeed: previous.sampleSeed, projectGain: previous.project.inputGain)
     }
 }

@@ -637,6 +637,7 @@ export function bindPresets({profiles, current:master, apply, hasReference, paus
     get active() { return !!active; },
     get effects() { return library.items.filter(x => x.controls.fx); },
     get selected() { return active; },
+    restoreSelection(item) { active = item ? library.find(item.name) || null : null; },
     refresh,
     clear() { active = null; }
   };

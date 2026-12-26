@@ -464,6 +464,8 @@ details summary::marker { color: var(--muted) }
 .layerActions button, #align, .effectActions button { font-size: 13px }
 #resetLayer { margin-right: auto }
 #deleteLayer:enabled, .effectActions button:last-child { color: #ffaf93 }
+#drop #undoRemoval { color: var(--fire); min-height: 44px; gap: 6px }
+#undoRemoval svg { width: 16px; height: 16px }
 .rackActions { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 14px }
 #fxPresets { color: var(--ink) }
 .effect { background: var(--well); position: relative; border-radius: 9px; padding: 3px 12px }

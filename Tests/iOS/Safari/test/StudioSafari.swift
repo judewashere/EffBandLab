@@ -224,6 +224,33 @@ final class StudioSafari: XCTestCase {
         click("Cancel",web)
         portableBackup(web)
         portableStems(web)
+        emptyStudio(web)
+    }
+
+    func emptyStudio(_ web: XCUIApplication) {
+        let export = button("Export master",web)
+        for _ in 0..<4 {
+            let remove = button("Remove",web)
+            XCTAssertTrue(remove.waitForExistence(timeout:6))
+            XCTAssertTrue(remove.wait(for: \.isEnabled,toEqual:true,timeout:10))
+            if !remove.isHittable { web.swipeUp() }
+            remove.tap()
+        }
+        let undo = button("Undo removal",web)
+        guard undo.waitForExistence(timeout:12), undo.isHittable else {
+            snapshot("Missing Undo removal",app:web,tree:true)
+            XCTFail("Could not recover the last layer")
+            return
+        }
+        XCTAssertFalse(export.isEnabled)
+        XCTAssertTrue(button("Open audio",web).isEnabled)
+        XCTAssertTrue(button("Record",web).isEnabled)
+        snapshot("20-EmptyStudio",app:web)
+        undo.tap()
+        XCTAssertTrue(export.wait(for: \.isEnabled,toEqual:true,timeout:20))
+        XCTAssertFalse(undo.exists)
+        XCTAssertTrue(button("Remove",web).isEnabled)
+        snapshot("21-LastLayerRestored",app:web)
     }
 
     func savePreview(_ web: XCUIApplication, preview: String, panel: String) {

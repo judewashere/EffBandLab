@@ -89,7 +89,8 @@ function setSlider(id, value, text) {
 
 // History shares immutable PCM. Cap both the number of control snapshots
 // and extra sample storage, always retaining the immediately previous edit.
-export function bindMixer({schedule, report, currentTime, presets, frameLimit, getTempo, metadata:notifyMetadata}) {
+export function bindMixer({schedule, report, currentTime, presets, frameLimit, getTempo, metadata:notifyMetadata,
+  removeLast, restoreLast}) {
   let nextID = 0, active, project, saved, drag, locked = true, fxKey, listening = false;
   const past = [], future = [];
   const rows = new Map();
@@ -176,6 +177,20 @@ export function bindMixer({schedule, report, currentTime, presets, frameLimit, g
     }
     saved = project = next;
   }
+  // An empty studio has no project. Keep the actual layer objects for
+  // undo, including the items array used to identify a timeline draft.
+  function detach(state) {
+    remember([]);
+    past.at(-1).state = state;
+    saved = project = active = drag = null;
+    $('timing').open = false;
+  }
+  function reattach() {
+    const last = past.pop();
+    saved = project = last.project;
+    active = last.active;
+    future.push({empty:true});
+  }
   function rollback() {
     project = saved;
     past.length = future.length = 0;
@@ -207,7 +222,7 @@ export function bindMixer({schedule, report, currentTime, presets, frameLimit, g
       saved = {...saved,name};
       project = {...project,name};
     }
-    for (const entry of [...past,...future]) entry.project = {...entry.project,name};
+    for (const entry of [...past,...future]) if (entry.project) entry.project = {...entry.project,name};
     notifyMetadata?.();
   }
   function useSample(track, replace, offset = 0, inherit = false) {
@@ -293,6 +308,8 @@ export function bindMixer({schedule, report, currentTime, presets, frameLimit, g
     $('addLayer').disabled = locked || n >= maximum || (!live && project !== saved);
     $('undoLayer').disabled = locked || !past.length;
     $('undoLayer').hidden = !past.length;
+    $('undoRemoval').hidden = !!n || !past.length;
+    $('undoRemoval').disabled = locked || !!n || !past.length;
     $('redoLayer').disabled = locked || !future.length;
     $('redoLayer').hidden = !future.length;
     $('layersEmpty').hidden = !!n;
@@ -303,7 +320,14 @@ export function bindMixer({schedule, report, currentTime, presets, frameLimit, g
       row.row.remove();
       rows.delete(id);
     }
-    if (!n) return;
+    if (!n) {
+      $('deleteLayer').disabled = true;
+      $('layerName').value = '';
+      $('layerEditor').removeAttribute('aria-label');
+      menu.replaceChildren();
+      menu.onchange = fxKey = null;
+      return;
+    }
     const end = Math.max(...all.map(x => x.offset + duration(x)));
     const list = $('layerList');
     for (const [i,x] of all.entries()) {
@@ -337,7 +361,6 @@ export function bindMixer({schedule, report, currentTime, presets, frameLimit, g
     }
     for (const el of $('layerEditor').querySelectorAll('input, button, select')) el.disabled = busy;
     $('duplicateLayer').disabled = busy || n === maximum;
-    $('deleteLayer').disabled = busy || n <= 1;
     $('resetLayer').disabled = busy || (!c.fx && Object.keys(defaultClip).every(k => c[k] === defaultClip[k]));
     setSlider('layerVolume', c.gainDb, number(c.gainDb,true) + ' dB');
     setSlider('layerPan', c.pan * 100, c.pan ? (c.pan<0?'L ':'R ')+Math.round(100*Math.abs(c.pan)) : 'Center');
@@ -391,12 +414,15 @@ export function bindMixer({schedule, report, currentTime, presets, frameLimit, g
     edit([...items(),copy],copy.id);
   };
   $('deleteLayer').onclick = () => {
-    if (count() <= 1) return;
+    if (locked || !count()) return;
+    if (count() === 1) return removeLast();
     const next = items().filter(x => x !== selected());
     edit(next,next[0].id);
   };
   function travel(from,to) {
     if (!from.length || locked) return;
+    if (!project) return restoreLast(from.at(-1));
+    if (from.at(-1).empty) return removeLast();
     const next = from.pop();
     const metadata = next.metadata && project === saved;
     to.push({project,active,metadata});
@@ -406,10 +432,10 @@ export function bindMixer({schedule, report, currentTime, presets, frameLimit, g
     if (metadata) { saved = project; sync(locked); notifyMetadata?.(); }
     else schedule(true);
   }
-  $('undoLayer').onclick = () => travel(past,future);
+  $('undoLayer').onclick = $('undoRemoval').onclick = () => travel(past,future);
   $('redoLayer').onclick = () => travel(future,past);
   return {
-    plan, planTakes, planArrangement, fromBackup, commit, rollback, sync, select:show, insert, useSample, rename,
+    plan, planTakes, planArrangement, fromBackup, commit, detach, reattach, rollback, sync, select:show, insert, useSample, rename,
     bypass(value) { change({fxBypass:value}); },
     endDrag() { drag = null; },
     get selected() { return selected(); },

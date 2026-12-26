@@ -17,6 +17,14 @@ The [public PWA](https://effbandlab.lol) runs without an account. It uses the sa
 
 Choose **Guide** in the studio to search the built-in instructions. On the web, press **?** outside a text field. On Mac, iPhone or iPad, look for **Studio guide**, **Guide** or the book icon in a tool. The guides also work offline once the app is installed.
 
+### Start with an empty studio
+
+1. Open **Layers** and select the track you want to remove.
+2. On the web, tap **Remove** below the layer controls. In the Apple apps, tap the trash icon and confirm **Remove layer**. Repeat until the last layer is gone. Playback stops and the opening screen returns.
+3. To bring the last track and its settings back, tap **Undo removal** before starting another mix or closing the app. Use **Undo** in Layers to restore earlier removals.
+
+Saved backups, presets and source files stay available. See **Undo removal** in the [installed web app](docs/previews/web-app-empty-after-removal.png) or the [native iPhone app](docs/previews/iphone-empty-after-removal.png).
+
 ## Bring in a BandLab project
 
 The quickest way to keep your vocals, backing and other parts separate is to download the tracks together. A **stem** is an audio file for one part of the song.
@@ -137,7 +145,7 @@ On iPhone, if the app previews the file, choose **Open in… → Save to Files**
 1. Add up to eight layers. In the web demo, solo **Spoken vocal** and **Ocean surf** separately, then lower the surf. In the native apps choose **Layers → Add audio** to add another recording.
 2. Choose **FX → Track** on the web or **Track FX** on Apple. Pick the channel and add an effect. Try a compressor followed by a short reverb. Open the effect to adjust its parameters. Move, duplicate, bypass or remove stages while listening.
 3. Choose **Master** in the web rack or **Master FX** on Apple. This independent chain processes the sum once. Each channel and the master can hold up to 20 effects. The 16 types include parametric and graphic EQ, dynamics, delay, pitch, modulation and saturation.
-4. Adjust channel volume, balance, mute, solo and start time. The web mixer also has trim controls and up to 32 undo/redo steps, subject to memory. Apple’s mixer supports frame placement and one undo. Changes to the native arrangement that alter its structure stop playback.
+4. Adjust channel volume, balance, mute, solo and start time. The web mixer also has trim controls and up to 32 undo/redo steps, subject to memory. The Apple mixer supports frame placement and undo for consecutive removals. Changes to the native arrangement that alter its structure stop playback.
 
 **Signal path**
 

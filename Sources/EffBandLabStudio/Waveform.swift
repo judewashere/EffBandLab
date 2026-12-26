@@ -37,8 +37,19 @@ struct EmptyTrack: View {
                 Text(compact ? "Choose a track" : "Drop a track here")
                     .font(.system(size: compact ? 23 : 27, weight: .semibold, design: .rounded))
                     .tracking(-0.6).foregroundStyle(Ink.text)
-                Text("WAV, AIFF, FLAC, M4A or MP3")
-                    .foregroundStyle(Ink.sub).font(.system(size: 13))
+                if studio.previousRecording?.removedSettings != nil {
+                    Button { studio.undoRecording() } label: {
+                        Label("Undo removal", systemImage: "arrow.uturn.backward")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Ink.mint)
+                            .padding(.horizontal, 16).frame(minHeight: 44).background(Ink.raised, in: Capsule())
+                    }
+                    .buttonStyle(.plain).keyboardShortcut("z")
+                    .accessibilityHint("Restores the removed layer and its mix settings")
+                    .accessibilityIdentifier("layers.undoRemoval")
+                } else {
+                    Text("WAV, AIFF, FLAC, M4A or MP3")
+                        .foregroundStyle(Ink.sub).font(.system(size: 13))
+                }
                 HStack(spacing: 10) {
                     Button { studio.pick() } label: { Label("Open audio", systemImage: "folder") }
                         .buttonStyle(ActionButton(primary: true)).keyboardShortcut("o")

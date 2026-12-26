@@ -70,7 +70,7 @@ export async function createMasteringEngine() {
     signal?.addEventListener('abort', abort, {once: true});
     const job = new Promise((resolve, reject) => {
       queued = queued.filter(job => {
-        if ((message.op === 'load' && ['load', 'match', 'render'].includes(job.message.op)) ||
+        if ((['load','unload'].includes(message.op) && ['load', 'match', 'render'].includes(job.message.op)) ||
             (['render', 'match'].includes(message.op) && job.message.op === message.op)) {
           job.reject(cancelled());
           return false;
@@ -148,6 +148,7 @@ export async function createMasteringEngine() {
     curve: ui.curve,
     createRecorder: recorder,
     async load(audio) { return request({ op: 'load', audio: copyAudio(audio, 2) }); },
+    unload() { return request({op:'unload'}); },
     async applyFx(audio, fx, onProgress) {
       return request({op: 'applyFx', fx: snapshotFx(fx), audio: copyAudio(audio)}, onProgress);
     },

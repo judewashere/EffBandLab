@@ -185,6 +185,38 @@ export async function mixerChecks({$, click, idle, input, load, save, takes, unt
   click('showLayers');
   click('deleteLayer');
   await idle();
+  assert.equal(rows().length,1);
+  assert.equal(rows()[0].querySelector('strong').textContent,'Ocean surf');
+  const one = await (await save(32)).blob.arrayBuffer();
+  const converted = await (await save(32,null,48000)).blob.arrayBuffer();
+  click('deleteLayer');
+  await until(()=>!$('drop').hidden && !$('undoRemoval').disabled,'clear sole remaining layer');
+  assert.equal(rows().length,0);
+  assert($('player').hidden && $('layerEditor').hidden && $('layerStems').hidden);
+  assert($('export').disabled && $('play').disabled && $('showArrange').disabled);
+  assert.equal($('title').textContent,'');
+  assert.equal($('envelope').getAttribute('d'),null);
+  assert(!$('recordHome').disabled && !$('choose').disabled && !$('addLayer').disabled);
+  assert.equal(document.activeElement,$('undoRemoval'));
+  load('file',new File(['bad file'],'bad.wav'));
+  await until(()=>!$('message').hidden && !$('undoRemoval').disabled,'failed import keeps removal undo');
+  click('dismiss');
+  click('undoRemoval');
+  await idle();
+  assert.equal(rows().length,1);
+  assert.deepEqual(await (await save(32)).blob.arrayBuffer(),one);
+  assert.deepEqual(await (await save(32,null,48000)).blob.arrayBuffer(),converted);
+  click('undoLayer');
+  await idle();
+  assert.equal(rows().length,2);
+  click('redoLayer');
+  click('redoLayer'); // Clear again while the first removal is still rendering.
+  await until(()=>!$('drop').hidden && !$('undoLayer').disabled,'redo final removal');
+  click('undoLayer');
+  await idle();
+  assert.equal(rows().length,1);
+  assert.deepEqual(await (await save(32)).blob.arrayBuffer(),one);
+  console.log('First and final layer removal, empty controls, failed import, undo, rapid redo and exact exports passed.');
   const a = Float32Array.from({length:88200},(_,i)=>.1*Math.sin(i*.02));
   const b = Float32Array.from({length:48000},(_,i)=>.02*Math.cos(i*.055));
   const files = [new File([encodeWav({left:a,right:a,sampleRate:44100},32)],'<Lead>.wav'),

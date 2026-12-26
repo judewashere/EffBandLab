@@ -105,7 +105,7 @@ self.onmessage = async ({ data }) => {
       error.name = 'SourceLostError';
       throw error;
     }
-    if (op !== 'init' && !runtime) runtime = createRuntime(module, progress);
+    if (op !== 'init' && op !== 'unload' && !runtime) runtime = createRuntime(module, progress);
     if (conversion) {
       progressShare = op === 'compressed' ? .65 : .9;
       audio = runtime.renderConverted(conversion.settings, conversion.rate, conversion.frameLimit);
@@ -118,6 +118,12 @@ self.onmessage = async ({ data }) => {
       case 'init':
         module = new WebAssembly.Module(data.bytes);
         runtime = createRuntime(module, progress);
+        break;
+      case 'unload':
+        // Release the source, wet samples and the WebAssembly heap. Keep
+        // the compiled module ready for the first track of the next mix.
+        runtime = null;
+        sourceLost = false;
         break;
       case 'load':
         result = runtime.load(audio);

@@ -69,7 +69,8 @@ struct GuideTopic: Identifiable, Equatable, Sendable {
         title: "Mix layers", summary: "Choose which track to edit and blend up to eight layers.", steps: [
             Step("Select, then edit", "Open Layers and select a row. Add audio imports another recording into this project. Duplicate gives a layer its own controls. The insert rack and sampler follow your selection."),
             Step("Balance the parts", "Set the starting offset and layer level. Balance attenuates the opposite side. Solo can isolate several parts at once. Mute still wins over Solo."),
-            Step("Undo deliberately", "The studio keeps one previous arrangement. Undo promptly after an unwanted edit. Make a portable backup before a larger change.")
+            Step("Remove a layer", "Select any layer, tap the trash button and confirm Remove layer. Removing the last one returns you to an empty studio with default settings. Your source files, saved presets and backups stay unchanged."),
+            Step("Undo a removal", "Choose Undo removal in the empty studio to restore the last layer and its settings. In Layers, use the undo arrow to reverse earlier consecutive removals. Starting a new track or making another layer edit replaces this history. Save a backup before larger changes.")
         ], related: "timeline")
 
     static let sampler = Self(id: "sampler", section: "Make and arrange", icon: "pianokeys",

@@ -27,7 +27,7 @@ export function bindBackups({frameLimit,boundedName,snapshot,restore,pause,repor
   const dialog = $('backupDialog'), toolbar = $('backups');
   const codec = createProjectCodec(frameLimit), store = createProjectStore();
   const recovery = projectRecovery(codec,store,stateChanged);
-  let last, job, review, url, file, saveError, listRequest=0, locked=true, visibleKey, restoring=false;
+  let last, job, review, url, file, saveError, listRequest=0, locked=true, visibleKey, restoring=false, suspended;
 
   function error(problem) {
     $('backupError').textContent = problem ? explain(problem) : '';
@@ -94,9 +94,24 @@ export function bindBackups({frameLimit,boundedName,snapshot,restore,pause,repor
     }
   }
   function begin(current) {
+    suspended = null;
     releaseDownload();
     last = snapshot();
     recovery.begin(last,current);
+  }
+  // Keep the association with a saved project only while its final layer
+  // can be restored. Never write an empty revision or autosave a new song
+  // into the previous slot.
+  function suspend() {
+    const state = recovery.state();
+    begin();
+    suspended = state;
+  }
+  function resume() {
+    const state = suspended;
+    begin(state?.current);
+    if (state?.current && state.dirty) recovery.changed(last);
+    if (state?.autosave) recovery.enable(true);
   }
   function sync(busy) {
     locked = busy;
@@ -140,6 +155,7 @@ export function bindBackups({frameLimit,boundedName,snapshot,restore,pause,repor
       'This removes '+(previous ? 'both local saves' : 'the local save')+' for this project. Your open mix and downloaded files will stay intact.',
       'Delete local copy',async () => {
         await store.remove(entry);
+        if (suspended?.current?.id === entry.id) suspended = null;
         if (recovery.state().current?.id === entry.id) begin();
         cancel();
         await updateList();
@@ -328,5 +344,5 @@ export function bindBackups({frameLimit,boundedName,snapshot,restore,pause,repor
   document.addEventListener('visibilitychange',() => { if (document.hidden) recovery.flush(); });
   window.addEventListener('pagehide',() => recovery.flush());
   updateList();
-  return {sync,begin,open,flush};
+  return {sync,begin,open,flush,suspend,resume};
 }

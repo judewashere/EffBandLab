@@ -23,7 +23,7 @@ struct LayerSheet: View {
                         ForEach(Array(project.layers.enumerated()), id: \.element.id) { index, layer in
                             row(layer, index: index).id(layer.id)
                         }
-                        if !project.layers.contains(where: project.audible) {
+                        if !project.layers.isEmpty && !project.layers.contains(where: project.audible) {
                             Label("All layers are silent. Check mute and solo.", systemImage: "speaker.slash")
                                 .font(.callout).foregroundStyle(Ink.fire)
                         }
@@ -78,9 +78,14 @@ struct LayerSheet: View {
         }
         .confirmationDialog("Remove this layer?", isPresented: $removing, titleVisibility: .visible) {
             Button("Remove layer", role: .destructive) { studio.arrange(.remove) }
+                .accessibilityIdentifier("layers.confirmRemove")
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Remove “\(project.selected?.title ?? "")” from the mix? The source file will stay unchanged.")
+            if project.layers.count == 1 {
+                Text("Removing “\(project.selected?.title ?? "")” leaves an empty studio. You can undo before starting a new track. Your files and backups stay unchanged.")
+            } else {
+                Text("Remove “\(project.selected?.title ?? "")” from the mix? The source file will stay unchanged.")
+            }
         }
         .alert("Layers", isPresented: Binding(get: { studio.error != nil }, set: { if !$0 { studio.error = nil } })) {
             Button("OK") { studio.error = nil }
@@ -178,7 +183,7 @@ struct LayerSheet: View {
                 }.disabled(project.full).tooltip("Duplicate layer").accessibilityIdentifier("layers.duplicate")
                 Button { removing = true } label: {
                     Image(systemName: "trash").foregroundStyle(Ink.fire).frame(width: 36, height: 38)
-                }.disabled(project.layers.count <= 1).tooltip("Remove layer").accessibilityIdentifier("layers.remove")
+                }.tooltip("Remove layer").accessibilityIdentifier("layers.remove")
             }.buttonStyle(.plain)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 196), spacing: 18)], spacing: 12) {
                 Fader(title: "Level", value: Binding(get: { layer.level }, set: { change(layer, .level($0)) }),

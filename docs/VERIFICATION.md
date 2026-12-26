@@ -4,7 +4,7 @@ The Mac, iOS and web studios produce 320 kbps MP3, M4A with AAC-LC at a 256 kbps
 
 ## Recording, inputs and layer checks
 
-The release Swift suite passed all 122 tests. Thirteen cover recording and input selection. They exercise explicit selection across takes, clearing the choice through System default, separate studio windows, a stereo pair from a four-input interface, stable identities for two microphones with matching names, denied access, cancellation during discovery, an unexpected route substitution, an interrupted take, layer alignment, reference preservation, multiple takes with effects, export and undo. The simulator tests open **Record** with and without a track, verify access to **Microphone**, **Find microphones** and **Start recording**, then cancel. They never press a real hardware access button. [Native iPhone example](previews/iphone-record.png) · [Native iPad example](previews/ipad-record.png)
+The release Swift suite passed all 125 tests. Thirteen cover recording and input selection. They exercise explicit selection across takes, clearing the choice through System default, separate studio windows, a stereo pair from a four-input interface, stable identities for two microphones with matching names, denied access, cancellation during discovery, an unexpected route substitution, an interrupted take, layer alignment, reference preservation, multiple takes with effects, export and undo. The simulator tests open **Record** with and without a track, verify access to **Microphone**, **Find microphones** and **Start recording**, then cancel. They never press a real hardware access button. [Native iPhone example](previews/iphone-record.png) · [Native iPad example](previews/ipad-record.png)
 
 The native choice stays in the current studio window. These views use a synthetic USB input. A [remembered input](previews/input-unverified.png) can be verified by Find microphones or Start recording. A [missing input](previews/input-missing.png) disables Start after discovery. The [reconnected device](previews/input-returned.png) restores it. Selecting System default clears the preference.
 
@@ -15,6 +15,12 @@ The web tests capture from the initial Record control, add an overdub at 0.375 s
 An additional Chrome run used Chromium’s generated microphone inputs in an isolated profile. Selecting the second input delivered the same peak as a parallel Web Audio meter. The studio recorded a take from each device in sequence, checked both active names, added both layers and exported 67,712 stereo frames at 48 kHz in a 24-bit WAV. No hardware mic was involved. A separate file-fed test source returned silence to both the independent meter and the studio, so this result uses Chromium’s built-in pulses. [Two-input result](previews/web-two-inputs.png)
 
 The two demo layers sum exactly to the original over 2,116,800 channel samples. The mixer tests include eight overlapping layers, mixed sample rates, solo, mute, silence, pan, offsets, trim, duplicate, remove, undo and transactional rollback. The whole-mix and per-layer processors preserve effect order, bypass and offline export.
+
+### Removing the final layer
+
+- [Browser tests](../Web/tests/mixer-studio.mjs) remove the first track, then the last. They check that the empty studio has no transport, waveform or export and accepts new audio. Undo keeps the previous audio available after a failed import. The WAV master matches byte for byte at both 44.1 and 48 kHz.
+- [Live playback tests](../Web/tests/production-studio.mjs) remove both tracks while effects are running and restore the two tracks, their inserts and the exact master. [Session tests](../Web/tests/session-studio.mjs) cover the playhead, tempo, a timeline draft, a failed restore and retry, a pending autosave, storage failure and starting a new song without changing the old local save.
+- [Apple tests](../Tests/EffBandLabStudioTests/LayerTests.swift) remove eight layers in sequence and undo each removal. They also verify that clearing a playing track stops the output and keeps presets, source files and snapshots. The iPhone and iPad simulator tests import two stems through Files, remove both and recover each layer.
 
 ## BandLab migration and songwriting tools
 
@@ -28,7 +34,7 @@ The tests use synthetic signals, files exported by both builds and the bundled d
 | Takes and comping | [Comp tests](../Tests/EffBandLabStudioTests/CompTests.swift) compare aligned phrases and complementary fades to independent frame data. [Studio tests](../Web/tests/session-studio.mjs) cover a second pass, interruptions, audition, selecting a take, preserving muted alternatives, saving a comp and undo. |
 | Metronome and count-in | The browser simulates five minutes at 137 BPM. [Apple clock tests](../Tests/EffBandLabStudioTests/TempoTakeTests.swift) include a million-beat rounding check, looping, seeking, a count-in ending inside an input buffer, backing at a different rate and a long rack that must finish warming up before the playhead advances. |
 
-Both the Apple and web guides include searchable steps for these workflows. The native iPhone and iPad checks save a ZIP in Files, relaunch the app, choose the saved archive, select the dry set from paired stems and confirm that the expected two layers reopen. The web app includes a dedicated import action on the home screen, in Layers and in the guide. In the installed Safari app the test exports two dry stems, saves the ZIP to Files, opens it through the guide, reviews two tracks, adds them to the demo and checks for four independent layers.
+Both the Apple and web guides include searchable steps for these workflows. The native iPhone and iPad checks save a ZIP in Files, relaunch the app, choose the saved archive, select the dry set from paired stems and confirm that the expected two layers reopen. The web app includes a dedicated import action on the home screen, in Layers and in the guide. In the installed Safari app the test exports two dry stems, saves the ZIP to Files, opens it through the guide, reviews two tracks, adds them to the demo and checks for four independent layers. It then removes all four, verifies the [empty studio](previews/web-app-empty-after-removal.png) can open or record new audio, undoes the final removal and verifies that export is available again.
 
 [Import instructions](previews/web-app-import.png) · [iPhone track selection](previews/iphone-import-selection.png) · [iPad track selection](previews/ipad-import-selection.png) · [Safari ZIP review](previews/web-app-track-review.png)
 
@@ -92,7 +98,7 @@ The local `dist/EffBandLab-Codec-Check.zip` contains those four files, `Measurem
 
 | Test | Result |
 | --- | --- |
-| Swift suite | All 122 tests passed, including 12 compressed audio and workflow tests, nine preset tests and the bundled vocal workflow |
+| Swift suite | All 125 tests passed, including 12 compressed audio and workflow tests, nine preset tests and the bundled vocal workflow |
 | Independent imports | 12 tagged MP3, AAC and ALAC files at 44.1/48 kHz mono and stereo, plus four matched AAC controls with perceptual noise substitution disabled |
 | Independent app exports | 12 files, all with the expected decoder frame count. Peak markers at the start, buffer boundaries and end shifted at most one sample |
 | Native and web comparison | 12 exports, 2,276,522 bytes identical. Apple and web used separate PCM readers and block sizes of 32,768 and 3,571 frames |

@@ -48,5 +48,5 @@ import json, sys
 report = json.load(sys.stdin)
 if report["result"] != "Passed" or report["passedTests"] != 5 or report["totalTestCount"] != 5:
     raise SystemExit(report)
-print("Passed iOS guide, recording setup, input selection, tempo grid, timeline undo, stems ZIP export and import through Files, demo, BandLab preset import, inserts, layers, sampler, backups, relaunch, four byte-identical Mac exports and mono MP3 alignment.")
+print("Passed iOS guide, recording setup, input selection, tempo grid, timeline undo, final layer removal and restoration, stems ZIP export and import through Files, demo, BandLab preset import, inserts, layers, sampler, backups, relaunch, four byte-identical Mac exports and mono MP3 alignment.")
 '

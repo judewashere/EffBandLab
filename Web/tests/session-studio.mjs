@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { encodeWav } from '../engine/index.js';
 import { createProjectCodec } from '../engine/project.js';
+import { createProjectStore } from '../engine/recovery.js';
 
 export async function sessionChecks({$,click,input,until,idle,load,downloads,context,mic,takes}) {
   const codec = createProjectCodec(36000000);
@@ -301,4 +302,104 @@ export async function sessionChecks({$,click,input,until,idle,load,downloads,con
   padded(restored.items.at(-1).track.right,second);
   assert.equal(restored.items[0].track.left.length,restored.items.at(-1).track.left.length);
   console.log('BandLab track review, local ZIP download → selection → import, paired version filtering, cancellation, bad-file rollback and one-step undo passed.');
+
+  // Go all the way down to an empty session without waiting between removals.
+  click('showLayers');
+  for (let count=rows();count>0;--count) click('deleteLayer');
+  const empty = async () => until(()=>rows()===0 && !$('undoRemoval').disabled,'empty studio');
+  await empty();
+  assert($('drop').hidden===false && $('player').hidden);
+  load('layerFiles',wave);
+  await idle();
+  assert.equal(rows(),1);
+  assert($('undoRemoval').hidden && $('undoLayer').hidden);
+  input('layerName','My only take','change');
+  click('openTempo');
+  input('tempoBpm','108');
+  click('applyTempo');
+  input('intensity',61);
+  await idle();
+  click('showArrange');
+  await until(()=>$('arrange').open,'draft for last layer');
+  click('arrCopy');
+  assert.equal($('arrClip').options.length,2);
+  click('arrClose');
+  await until(()=>$('showArrange').hasAttribute('data-draft'),'remember last layer draft');
+  click('loop');
+  input('seek',.25);
+  const startTime = $('time').textContent;
+  const expectedProject = await codec.decode(await inspect());
+  const store = createProjectStore();
+  const previousCount = (await store.list()).length;
+  click('backups');
+  click('backupAuto');
+  await until(()=>$('backups').dataset.state==='saved','save last layer');
+  click('closeBackups');
+  click('play');
+  await until(()=>$('play').getAttribute('aria-label')==='Pause','play last layer');
+  click('deleteLayer');
+  await empty();
+  assert.equal($('play').getAttribute('aria-label'),'Play');
+  assert.equal($('tempoValue').textContent,'120 BPM');
+  assert.equal($('time').textContent,'0:00.0');
+  assert.equal($('backups').dataset.state,undefined);
+  assert(!$('showArrange').hasAttribute('data-draft'));
+  click('recordHome');
+  assert($('recordOptions').hidden);
+  click('cancelTake');
+  const post = Worker.prototype.postMessage;
+  try {
+    Worker.prototype.postMessage = function(data,transfer) {
+      if (data.op==='render') throw new Error('Simulated failure restoring the last layer');
+      return post.call(this,data,transfer);
+    };
+    click('undoRemoval');
+    await until(()=>!$('message').hidden && !$('undoRemoval').disabled,'failed restore keeps Undo');
+    assert.equal(rows(),0);
+    assert.match($('message').textContent,/Simulated failure/);
+    click('dismiss');
+  } finally { Worker.prototype.postMessage = post; }
+  click('undoRemoval');
+  await idle();
+  assert.equal($('time').textContent,startTime);
+  assert.equal($('play').getAttribute('aria-label'),'Play');
+  assert.equal($('loop').getAttribute('aria-pressed'),'true');
+  assert.equal($('tempoValue').textContent,'108 BPM');
+  assert.equal($('intensity').value,'61');
+  assert($('showArrange').hasAttribute('data-draft'));
+  click('showArrange');
+  await until(()=>$('arrange').open,'restore draft after removing final layer');
+  assert.equal($('arrClip').options.length,2);
+  click('arrClose');
+  assert.deepEqual(await codec.decode(await inspect()),expectedProject);
+  assert.equal($('backups').dataset.state,'saved');
+  input('layerVolume',-2);
+  const put = IDBObjectStore.prototype.put;
+  try {
+    IDBObjectStore.prototype.put = () => { throw new DOMException('Full','QuotaExceededError'); };
+    click('deleteLayer');
+    await until(()=>!$('message').hidden && !$('deleteLayer').disabled,'failed autosave keeps layer');
+    assert.equal(rows(),1);
+    assert($('undoRemoval').hidden && !$('player').hidden);
+    assert.match($('message').textContent,/storage is full/i);
+    click('dismiss');
+    await idle();
+  } finally { IDBObjectStore.prototype.put = put; }
+  click('deleteLayer'); // Flush a pending autosave before detaching the project.
+  await empty();
+  const list = await store.list();
+  assert.equal(list.length,previousCount+1);
+  const slot = list.find(x=>x.latest.name===expectedProject.project.name);
+  assert(slot?.previous);
+  assert.equal((await codec.decode(await store.load(slot))).project.items[0].gainDb,-2);
+  click('demo');
+  await idle();
+  assert.equal(rows(),1);
+  assert.equal($('title').textContent,'Stereo test signal');
+  assert($('undoLayer').hidden && $('undoRemoval').hidden && $('redoLayer').hidden);
+  assert(!$('showArrange').hasAttribute('data-draft'));
+  assert.equal($('backups').dataset.state,undefined);
+  assert.deepEqual(await store.list(),list);
+  noError();
+  console.log('Last-layer playback stop, session restore, autosave flush and independent next mix passed.');
 }

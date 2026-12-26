@@ -161,7 +161,7 @@ import EffBandLabCore
         guard !locked, rack == nil, !showLayers, !showOptions else { return }
         let edited = previousRecording != nil || arrangement.mixed || track?.sampleSeed != nil ||
             ["Mic", "Keys", "Comp", "Timeline"].contains(track?.codec ?? "")
-        if edited && !replaceLayers {
+        if track != nil && edited && !replaceLayers {
             pendingReplacement = source
             return
         }
@@ -404,7 +404,7 @@ import EffBandLabCore
         guard !locked, let previousRecording else { return }
         if previousRecording.liveEdit {
             arrangement = previousRecording.project
-            self.previousRecording = nil
+            self.previousRecording = previousRecording.earlierLayer
             editGroup = nil
             schedule(immediate: true)
             return
@@ -414,16 +414,39 @@ import EffBandLabCore
         operation = Task {
             do {
                 let next = try await worker.restore(previousRecording)
-                let rendered = try await prepare(next, reference: previousRecording.reference,
+                // When restoring into a blank studio, use the normal open
+                // path. Even a previously rejected rack must remain editable
+                // so the user can undo it or bypass an effect. Playback stays
+                // disabled until a fresh preview has been accepted.
+                let rendered: Mix?
+                if previousRecording.removedSettings != nil {
+                    rendered = nil
+                } else {
+                    rendered = try await prepare(next, reference: previousRecording.reference,
                                                  request: next.player.request(), project: previousRecording.project)
+                }
                 try Task.checkCancellation()
                 render?.cancel()
                 updating = false
+                if let saved = previousRecording.removedSettings {
+                    restoringBackup = true
+                    controls = saved.controls
+                    restoringBackup = false
+                    bypassedMaster = saved.bypassedMaster
+                    presetSelection = saved.preset
+                    tempo = saved.tempo
+                    looping = saved.loop
+                    levelMatch = saved.match
+                    format = saved.format
+                    exportRate = saved.exportRate
+                    pendingReplacement = nil
+                }
                 install(next, mix: rendered, reference: previousRecording.reference,
                         position: previousRecording.position, original: previousRecording.original,
                         project: previousRecording.project)
-                self.previousRecording = nil
+                self.previousRecording = previousRecording.earlierLayer
                 loading = nil
+                if rendered == nil { schedule(immediate: true) }
             } catch {
                 guard !Task.isCancelled else { return }
                 loading = nil
@@ -871,6 +894,40 @@ extension Studio {
         schedule()
     }
 
+    /// The transport and pending measurement are already stopped. Do not
+    /// send an empty arrangement to the mixer or leave effects for a new take.
+    private func clearLastLayer(_ previous: PreviousRecording) {
+        var undo = previous
+        undo.removedSettings = RemovedMixSettings(
+            controls: controls, bypassedMaster: bypassedMaster, preset: presetSelection,
+            tempo: tempo, loop: looping, match: levelMatch, format: format, exportRate: exportRate)
+        previousRecording = undo
+        track = nil
+        mix = nil
+        reference = nil
+        liveReady = false
+        updating = false
+        position = 0
+        arrangement = Arrangement()
+        editGroup = nil
+        pendingInserts = []
+        presetSelection = nil
+        controls = Controls()
+        bypassedMaster = nil
+        original = false
+        looping = false
+        levelMatch = false
+        tempo = TempoGrid()
+        exportRate = 0
+        pendingStems = nil
+        pendingReplacement = nil
+        nextLayerTool = nil
+        showImportedLayers = false
+        notice = nil
+        loading = nil
+        showLayers = false
+    }
+
     /// Structural edits allocate a new timeline. Do all I/O, conversion,
     /// measurement and graph setup off the UI thread, then commit as a unit.
     func arrange(_ action: LayerOperation) {
@@ -879,7 +936,7 @@ extension Studio {
         stop()
         render?.cancel()
         _ = track.player.request()
-        let previous = snapshot(track, layer: true)
+        var previous = snapshot(track, layer: true)
         var project = arrangement
         loading = "Preparing layers"
         operation = Task {
@@ -893,6 +950,12 @@ extension Studio {
                     try project.duplicate()
                 case .remove:
                     try project.remove()
+                    try Task.checkCancellation()
+                    previous.retainEarlierLayer(previousRecording)
+                    if project.layers.isEmpty {
+                        clearLastLayer(previous)
+                        return
+                    }
                 case .offset(let frame):
                     guard let selected = project.selected else { throw StudioError("Select a layer first.") }
                     try project.edit(selected.id) { $0.offset = frame }

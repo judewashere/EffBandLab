@@ -82,7 +82,7 @@ const topics = [
       'Choose Layers → Add layer or drop files onto a loaded mix. Select the name or waveform of the layer you want to change.',
       'Use Volume and Pan to adjust the balance. Mute silences a layer. Solo leaves only soloed layers audible. A muted layer stays silent even when soloed.',
       'Open Name, timing & trim. Start at sets the layer position in seconds. Trim in and Trim end hide audio at the two edges. Start at playhead moves the layer to the cursor.',
-      'Duplicate makes another layer with independent settings. Reset layer clears its mixing changes. Remove takes it out of the mix. Undo and Redo step through recent layer edits.'
+      'Duplicate makes another layer with independent settings. Reset layer clears its mixing changes. Remove takes the selected layer out of the mix. Removing the last layer returns to the empty studio. Choose Undo removal before opening or recording a new track to bring it back. Saved backups stay available.'
     ],
     note:'Trimmed sections and muted layers remain in a project backup. For a listening copy, export the master. History shares the original audio and retains up to 32 edits as memory allows.',
     action:['showLayers','Open layers']

@@ -110,7 +110,7 @@ function sync() {
   $('layerStems').disabled = busy;
   sampler(locked || pending);
   backups.sync(locked);
-  $('editSample').disabled = locked || pending;
+  $('editSample').disabled = !loaded || locked || pending;
   const dirty = presets.active || !!settings.fx?.length || !!reference || amount !== 70 ||
     Object.keys(engine.defaults).some(key => settings[key] !== engine.defaults[key]);
   $('reset').disabled = locked || !dirty;
@@ -148,6 +148,11 @@ function sync() {
   for (const key of faders) showFader(key);
   drawCurve(engine, waiting ? settings : applied || settings, source?.sampleRate || 48000);
   if (!source) {
+    $('title').textContent = $('metadata').textContent = '';
+    $('envelope').removeAttribute('d');
+    $('ticks').replaceChildren();
+    $('measureNote').hidden = $('liveMode').hidden = true;
+    for (const id of ['rewind','play','compactPlay','loop','seek','level','original','master']) $(id).disabled = true;
     for (const id of ['lufs', 'peak', 'lra', 'rms', 'live']) $(id).textContent = '—';
     return;
   }
@@ -464,6 +469,68 @@ async function stageProject(project, controls, gain, ref, strength, notify, work
   } finally { candidate?.dispose(); }
 }
 
+// A zero-track mix cannot be rendered or backed up. Park only the dry
+// project and its settings in mixer history, never a stale measured mix.
+async function removeLast() {
+  if (locked || !source || mixer.count !== 1) return;
+  locked = true;
+  invalidate();
+  preview.pause();
+  sync();
+  try {
+    await backups.flush();
+    mixer.detach({settings,amount,reference,dryGain,original,preset:presets.selected,
+      tempo:tempo.session, time:preview.time, loop:preview.loop, level:$('level').checked});
+    backups.suspend();
+    waiting = deferred = original = false;
+    source = master = reference = applied = lastWave = null;
+    settings = engine.defaults;
+    amount = 70;
+    dryGain = -4.5;
+    presets.clear();
+    preview.load(null);
+    preview.setLoop(false);
+    $('level').checked = false;
+    tempo.session = null;
+    $('message').hidden = true;
+    engine.unload().catch(report);
+  } catch (error) { report(error); }
+  finally {
+    locked = false;
+    if (waiting) schedule(true);
+    else { progress(); sync(); }
+  }
+  if (!source) $('undoRemoval').focus();
+}
+
+async function restoreLast({project,state}) {
+  if (locked || source || !state) return;
+  locked = true;
+  invalidate();
+  sync();
+  try {
+    // Build on a separate worker so a failed restore leaves Undo available.
+    await stageProject(project,state.settings,state.dryGain,state.reference,state.amount,
+      p=>progress('Restoring layer…',p));
+    mixer.reattach();
+    original = state.original;
+    presets.restoreSelection(state.preset);
+    preview.load(source);
+    preview.setLoop(state.loop);
+    preview.seek(state.time);
+    $('level').checked = state.level;
+    tempo.session = state.tempo;
+    backups.resume();
+    showTool('Layers');
+  } catch (error) { report(error); }
+  finally {
+    locked = false;
+    progress();
+    sync();
+  }
+  if (source) $('layerList').querySelector('.layerSelect')?.focus();
+}
+
 async function restoreProject(saved,notify) {
   if (locked) throw new Error('Wait for the studio to finish processing.');
   const restored = restorePreset(saved.controls);
@@ -589,7 +656,7 @@ function bindControls() {
   });
   tempo = bindTempo({preview,report,changed:()=>backups.sync(locked)});
   const getTempo = () => tempo.settings;
-  mixer = bindMixer({schedule,report,currentTime:() => preview.time,presets,frameLimit,getTempo,
+  mixer = bindMixer({schedule,report,currentTime:() => preview.time,presets,frameLimit,getTempo,removeLast,restoreLast,
     metadata:()=>backups.sync(locked)});
   showTool = bindTools(draw);
   stemImport = bindStemImport({mixer,frameLimit,preview,commitLive,apply:importTracks,report,confirmReplace});

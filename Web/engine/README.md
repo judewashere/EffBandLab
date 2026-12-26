@@ -48,6 +48,7 @@ const aiff = decodeAiff(await aiffFile.arrayBuffer(), 24_000_000);
 | `engine.defaults` | Immutable controls using field names from `effbandlab.h` |
 | `engine.curve(settings, rate, frequencies)` | Synchronous tonal response in dB at the requested frequencies in Hz. Works before loading audio |
 | `await engine.load(audio)` | Source statistics and automatic input gain |
+| `await engine.unload()` | Release the worker’s audio and cancel queued loads, renders and matches. Load another source before rendering or matching again |
 | `engine.createRecorder(options)` | A reusable mono PCM recorder. Only `start()` and `enableInputs()` request microphone access |
 | `await engine.applyFx(audio, fx, onProgress)` | Process an independent track and return stereo PCM at its original rate and length |
 | `await engine.mixLayers(layers, rate, maxFrames, onProgress, signal, insertHeadroom)` | Mix up to eight layers into stereo PCM at the project rate |

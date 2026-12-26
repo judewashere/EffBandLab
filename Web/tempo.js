@@ -166,6 +166,12 @@ export function bindTempo({preview, report, changed}) {
     transport, draw, monitorCapture,
     get settings() { return settings; },
     get leadIn() { return countInSeconds(settings); },
+    get session() { return {settings,click,level,showGrid}; },
+    set session(value) {
+      stop();
+      ({settings = defaultTempo, click = false, level = .42, showGrid = true} = value || {});
+      refresh();
+    },
     restore(value = defaultTempo) { stop(); settings = checkedTempo(value); refresh(); },
     sync(locked) {
       busy = locked;

@@ -262,6 +262,14 @@ async function edges(engine) {
   const reloaded = engine.load({left: mono, sampleRate: 44100});
   await Promise.all([first, stale, reloaded]);
   assert.deepEqual((await engine.render({bypass: 1})).left, safe.left);
+  const playing = engine.render({profile: 7});
+  const superseded = assert.rejects(engine.render({profile: 3}), {name: 'AbortError'});
+  await Promise.all([playing,superseded,engine.unload()]);
+  await assert.rejects(engine.render(), /Load a track/);
+  await assert.rejects(engine.match(input), /Load a track/);
+  await engine.load(input);
+  assert.deepEqual((await engine.render({bypass: 1})).left,input.left);
+  console.log('Unloading clears queued work and the active source. A new source renders normally.');
 }
 async function conversionChecks(engine) {
   const progress = [];

@@ -339,6 +339,32 @@ final class StudioUI: XCTestCase {
         XCTAssertTrue(button("layers.select.1").waitForExistence(timeout: 40))
         XCTAssertFalse(button("layers.select.2").exists)
         shot("16-ImportedLayers")
+        func removeSelected() {
+            tap("layers.remove")
+            // Some system confirmation dialogs only expose the title.
+            let confirm = app.buttons.matching(NSPredicate(format:
+                "identifier == 'layers.confirmRemove' OR (label == 'Remove layer' AND identifier != 'layers.remove')")).firstMatch
+            XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+            confirm.tap()
+        }
+        tap("layers.select.0")
+        removeSelected()
+        XCTAssertTrue(button("layers.select.1").waitForNonExistence(timeout: 20))
+        removeSelected()
+        let undo = button("layers.undoRemoval")
+        XCTAssertTrue(undo.waitForExistence(timeout: 12))
+        XCTAssertTrue(button("Test signal").exists)
+        XCTAssertFalse(ready.isEnabled)
+        XCTAssertFalse(button("layers.open").exists)
+        shot("17-EmptyStudio")
+        tap("layers.undoRemoval")
+        XCTAssertTrue(ready.wait(for: \.isEnabled, toEqual: true, timeout: 20))
+        tap("layers.open")
+        XCTAssertTrue(button("layers.select.0").waitForExistence(timeout: 10))
+        XCTAssertFalse(button("layers.select.1").exists)
+        tap("layers.undo")
+        XCTAssertTrue(button("layers.select.1").waitForExistence(timeout: 20))
+        shot("18-RestoredLayers")
         tap("layers.done")
         XCTAssertTrue(ready.wait(for: \.isEnabled, toEqual: true, timeout: 20))
     }
