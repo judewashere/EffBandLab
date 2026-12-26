@@ -21,6 +21,7 @@ std::vector<Coeffs> toneFilters(const ebl_settings &s, const ProfileParams &p, d
 
 class Engine {
 public:
+  Engine() = default;
   // `override` replaces the profile parameters (used by the tuning tool).
   Engine(double sampleRate, const ebl_settings &s, double inputGainDb,
          const ProfileParams *override = nullptr);
@@ -29,12 +30,19 @@ public:
 
   int latency() const { return colour_.latency() + limiter_.latency(); }
   void process(float *l, float *r, int n); // in place; output lags by latency()
+  // Initial preparation allocates fixed histories. Further calls at the
+  // same rate reset them in place or preserve same-profile dynamics.
+  void prepareLive(double sampleRate, const ebl_settings &s, double inputGainDb, int fade);
   double takeLimiterReductionDb() { return limiter_.takeReductionDb(); }
 
 private:
+  void configure(double sr, const ebl_settings &s, double gain, bool keep);
   ProfileParams p_;
   Poly4 colourFilter_, tpFilter_;
   FilterBank eq_;
+  LiveFilters<kEqBands + 3 + EBL_MATCH_BANDS> liveEq_;
+  LiveRamp liveGain_, liveWidth_, liveMakeup_;
+  bool live_ = false;
   DynamicCut deess_;
   bool multiband_ = false;
   Crossover3 crossover_;

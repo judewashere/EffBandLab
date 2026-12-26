@@ -45,6 +45,12 @@ final class RecordingBuffer: @unchecked Sendable {
     var peak: Float { ebl_recorder_peak(handle) }
     var blockPeak: Float { ebl_recorder_block_peak(handle) }
 
+    /// The sampler has its own output-only graph. Capture its dry stereo
+    /// performance directly, without opening a microphone or input session.
+    func pushPerformance(_ left: UnsafePointer<Float>, _ right: UnsafePointer<Float>, frames: Int32) {
+        _ = ebl_recorder_push_planar(handle, left, right, frames)
+    }
+
     func receiver() -> AVAudioSinkNodeReceiverBlock {
         { [self] timestamp, count, data in
             guard count > 0 else { return noErr }

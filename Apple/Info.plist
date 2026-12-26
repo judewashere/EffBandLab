@@ -13,6 +13,24 @@
             <key>LSHandlerRank</key><string>Alternate</string>
             <key>LSItemContentTypes</key><array><string>public.audio</string></array>
         </dict>
+        <dict>
+            <key>CFBundleTypeName</key><string>EffBandLab project</string>
+            <key>CFBundleTypeRole</key><string>Editor</string>
+            <key>LSHandlerRank</key><string>Owner</string>
+            <key>LSItemContentTypes</key><array><string>com.effbandlab.project</string></array>
+        </dict>
+    </array>
+    <key>UTExportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key><string>com.effbandlab.project</string>
+            <key>UTTypeDescription</key><string>EffBandLab project backup</string>
+            <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key><array><string>eblproj</string></array>
+            </dict>
+        </dict>
     </array>
     <key>LSSupportsOpeningDocumentsInPlace</key><true/>
 </dict>

@@ -74,7 +74,7 @@ function clipRow(clip, activate, change) {
   select.onclick = () => activate(clip.id);
   mute.onclick = () => change(clip.id, 'muted');
   solo.onclick = () => change(clip.id, 'solo');
-  return {row,select,label,info,wave,mute,solo};
+  return {row,select,label,info,wave,path,mute,solo};
 }
 
 function setSlider(id, value, text) {
@@ -86,17 +86,36 @@ function setSlider(id, value, text) {
   input.previousElementSibling.textContent = text;
 }
 
-// The editor keeps an immutable draft until the worker has produced both
-// a new mix and a valid master. Undo only retains one previous arrangement.
-export function bindMixer({schedule, report, currentTime, presets, frameLimit}) {
-  let nextID = 0, active, undo, project, saved, drag, locked = true, fxKey;
+// History shares immutable PCM. Cap both the number of control snapshots
+// and extra sample storage, always retaining the immediately previous edit.
+export function bindMixer({schedule, report, currentTime, presets, frameLimit, metadata:notifyMetadata}) {
+  let nextID = 0, active, project, saved, drag, locked = true, fxKey, listening = false;
+  const past = [], future = [];
   const rows = new Map();
   const items = () => project?.items || [];
   const selected = () => items().find(c => c.id === active) || items()[0];
   const count = () => items().length;
   const layer = track => ({...defaultClip, id:++nextID, track, name:track.title});
   const menu = $('layerFx');
-  const show = id => { active = id; drag = null; sync(locked); };
+  const show = id => { active = id; drag = null; sync(locked); notifyMetadata?.(); };
+  const size = list => [...new Set(list.map(x => x.track))].reduce((sum,t) => sum+t.left.length,0);
+  function remember(next, metadata = false) {
+    future.length = 0;
+    past.push({project,active,metadata});
+    if (past.length > 32) past.shift();
+    const seen = new Set(next.map(x => x.track));
+    let spare = Math.min(8388608,frameLimit/2);
+    for (let i = past.length-1; i >= 0; --i) {
+      for (const item of past[i].project.items) if (!seen.has(item.track)) {
+        spare -= item.track.left.length;
+        seen.add(item.track);
+      }
+      if (spare < 0) {
+        past.splice(0,Math.min(i+1,past.length-1));
+        break;
+      }
+    }
+  }
 
   function plan(tracks, append, name, demo = false) {
     const old = append ? items() : [];
@@ -105,10 +124,15 @@ export function bindMixer({schedule, report, currentTime, presets, frameLimit}) 
     const rate = append && project ? project.rate : tracks[0].sampleRate;
     return {items:all, rate, name:append && project ? project.name : name || tracks[0].title, demo};
   }
-  function commit(next, append = false) {
+  function fromBackup({items,name,rate}) {
+    return {name,rate,items:items.map(item=>({...item,id:++nextID,
+      fx:item.fx?.length ? item.fx : undefined,fxName:item.fx?.length ? 'Custom chain' : undefined}))};
+  }
+  function commit(next, append = false, selectedIndex = 0) {
     if (next !== project) {
-      undo = append ? {project:saved, active} : null;
-      active = next ? next.items[append ? count() : 0].id : undefined;
+      if (append) remember(next.items);
+      else past.length = future.length = 0;
+      active = next ? next.items[append ? count() : selectedIndex].id : undefined;
       drag = null;
       $('timing').open = false;
     }
@@ -116,12 +140,13 @@ export function bindMixer({schedule, report, currentTime, presets, frameLimit}) 
   }
   function rollback() {
     project = saved;
-    undo = drag = null;
+    past.length = future.length = 0;
+    drag = null;
     if (project) active = selected().id;
   }
   function edit(next, id = active, key) {
     if (locked) return;
-    if (!key || key !== drag) undo = {project, active};
+    if (!key || key !== drag) remember(next);
     drag = key;
     active = id;
     project = {...project, items:next, demo:false};
@@ -131,6 +156,35 @@ export function bindMixer({schedule, report, currentTime, presets, frameLimit}) 
     const c = selected();
     if (locked || !c || Object.keys(values).every(k => c[k] === values[k])) return;
     edit(items().map(item => item === c ? {...c,...values} : item), c.id, key);
+  }
+  function insert(fx, fxName, key, keep = false) {
+    change({fx,fxName:fx ? fxName || 'Custom chain' : undefined,
+      fxBypass:!!(fx && keep && selected()?.fxBypass)}, key);
+  }
+  function rename(name) {
+    if (!project || project.name===name || locked) return;
+    // A mixer undo should not roll back a file name.
+    if (saved === project) saved = project = {...project,name};
+    else {
+      saved = {...saved,name};
+      project = {...project,name};
+    }
+    for (const entry of [...past,...future]) entry.project = {...entry.project,name};
+    notifyMetadata?.();
+  }
+  function useSample(track, replace, offset = 0, inherit = false) {
+    const c = selected();
+    if (!c || locked) throw new Error('Choose a layer to edit.');
+    if (!replace && count() >= maximum) throw new Error('Remove a layer or replace the current layer.');
+    const item = replace ? {...c,track,trimStart:0,trimEnd:0} : {...layer(track),offset};
+    if (!replace && inherit) {
+      for (const key of ['gainDb','pan','fx','fxName','fxBypass']) item[key] = c[key];
+    }
+    const next = replace ? items().map(x => x === c ? item : x) : [...items(),item];
+    if (size(next) > frameLimit*2 ||
+        Math.round(item.offset * project.rate) + Math.max(1,Math.round(samples(track) * project.rate)) > frameLimit)
+      throw new Error('This sample would exceed the mix length. Select a shorter region.');
+    edit(next,item.id);
   }
   function toggle(id, name) {
     edit(items().map(item => item.id === id ? {...item,[name]:!item[name]} : item), id);
@@ -180,26 +234,29 @@ export function bindMixer({schedule, report, currentTime, presets, frameLimit}) 
         const target = selected().id;
         presets.openBandLab(item => {
           if (target === selected()?.id && item.controls.fx)
-            change({fx:item.controls.fx, fxName:item.name});
+            insert(item.controls.fx, item.name);
           else if (!item.controls.fx) report(new Error('Saved in My presets. Mastering presets apply to the whole mix.'));
         });
-      } else if (!id) change({fx:undefined,fxName:undefined});
+      } else if (!id) insert();
       else if (id !== 'current') {
         const item = fx[Number(id)];
-        if (item) change({fx:item.controls.fx,fxName:item.name});
+        if (item) insert(item.controls.fx,item.name);
       }
     };
   }
-  function sync(busy) {
+  function sync(busy, live = listening) {
+    listening = live;
     locked = busy;
     const all = items(), c = selected(), n = all.length;
     $('layerCount').hidden = !n;
     $('layerCount').textContent = String(n);
     $('layersTitle').textContent = n ? n+' / '+maximum : 'Layers';
     $('layersTitle').setAttribute('aria-label', n+' of '+maximum+' layers');
-    $('addLayer').disabled = locked || n >= maximum || project !== saved;
-    $('undoLayer').disabled = locked || !undo;
-    $('undoLayer').hidden = !undo;
+    $('addLayer').disabled = locked || n >= maximum || (!live && project !== saved);
+    $('undoLayer').disabled = locked || !past.length;
+    $('undoLayer').hidden = !past.length;
+    $('redoLayer').disabled = locked || !future.length;
+    $('redoLayer').hidden = !future.length;
     $('layersEmpty').hidden = !!n;
     $('layerEditor').hidden = !n;
     const soloed = all.some(x => x.solo);
@@ -213,7 +270,9 @@ export function bindMixer({schedule, report, currentTime, presets, frameLimit}) 
     const list = $('layerList');
     for (const [i,x] of all.entries()) {
       if (!rows.has(x.id)) rows.set(x.id,clipRow(x,show,toggle));
-      const {row,select,label,info,mute,solo,wave} = rows.get(x.id);
+      const {row,select,label,info,mute,solo,wave,path} = rows.get(x.id);
+      const peaks = drawClip(x.track);
+      if (path.getAttribute('d') !== peaks) path.setAttribute('d',peaks);
       if (list.children[i] !== row) list.insertBefore(row, list.children[i] || null);
       row.style.setProperty('--clip',colors[i]);
       row.classList.toggle('selected', x === c);
@@ -221,7 +280,8 @@ export function bindMixer({schedule, report, currentTime, presets, frameLimit}) 
       select.disabled = mute.disabled = solo.disabled = busy;
       select.setAttribute('aria-pressed',String(x === c));
       label.textContent = x.name;
-      info.textContent = stamp(duration(x),true) + ' · ' + number(x.gainDb,true) + ' dB' + (x.fx ? ' · FX' : '');
+      info.textContent = stamp(duration(x),true) + ' · ' + number(x.gainDb,true) + ' dB' +
+        (x.fx ? x.fxBypass ? ' · FX off' : ' · '+x.fx.length+' FX' : '');
       select.title = x.name;
       for (const [btn,action,flag] of [[mute,'Mute',x.muted],[solo,'Solo',x.solo]]) {
         btn.setAttribute('aria-pressed',String(flag));
@@ -248,6 +308,7 @@ export function bindMixer({schedule, report, currentTime, presets, frameLimit}) 
       $(key).dataset.clip = c.id;
     }
     $('clipLength').textContent = stamp(duration(c),true)+' long';
+    $('editInserts').textContent = 'Edit inserts' + (c.fx?.length ? ' · '+c.fx.length : '');
     setEffects(c);
   }
   for (const [id,key,scale] of [['layerVolume','gainDb',1],['layerPan','pan',100]]) {
@@ -273,13 +334,14 @@ export function bindMixer({schedule, report, currentTime, presets, frameLimit}) 
     if (c.name === name) return;
     if (project !== saved) return change({name});
     // Renaming a rendered clip needs no new audio buffers.
-    undo = {project,active,metadata:true};
+    remember(items(),true);
     project = saved = {...project,demo:false,items:items().map(x=>x===c?{...x,name}:x)};
     drag = null;
     sync(locked);
+    notifyMetadata?.();
   };
   $('align').onclick = () => modifyTime('offset',Math.round(currentTime()*1000)/1000);
-  $('resetLayer').onclick = () => change({...defaultClip,fx:undefined,fxName:undefined});
+  $('resetLayer').onclick = () => change({...defaultClip,fx:undefined,fxName:undefined,fxBypass:false});
   $('duplicateLayer').onclick = () => {
     const clip = selected();
     if (!clip || count() >= maximum) return;
@@ -294,22 +356,27 @@ export function bindMixer({schedule, report, currentTime, presets, frameLimit}) 
     const next = items().filter(x => x !== selected());
     edit(next,next[0].id);
   };
-  $('undoLayer').onclick = () => {
-    if (!undo || locked) return;
-    const metadata = undo.metadata && project === saved;
-    project = {...undo.project};
-    active = undo.active;
-    undo = drag = null;
-    if (metadata) { saved = project; sync(locked); }
+  function travel(from,to) {
+    if (!from.length || locked) return;
+    const next = from.pop();
+    const metadata = next.metadata && project === saved;
+    to.push({project,active,metadata});
+    project = {...next.project};
+    active = next.active;
+    drag = null;
+    if (metadata) { saved = project; sync(locked); notifyMetadata?.(); }
     else schedule(true);
-  };
+  }
+  $('undoLayer').onclick = () => travel(past,future);
+  $('redoLayer').onclick = () => travel(future,past);
   return {
-    plan, commit, rollback, sync,
+    plan, fromBackup, commit, rollback, sync, select:show, insert, useSample, rename,
+    bypass(value) { change({fxBypass:value}); },
+    endDrag() { drag = null; },
+    get selected() { return selected(); },
     get project() { return project; },
     get pending() { return project !== saved; },
     get count() { return count(); },
-    get frames() {
-      return [...new Set(items().map(x => x.track))].reduce((sum,t) => sum+t.left.length,0);
-    }
+    get frames() { return size(items()); }
   };
 }

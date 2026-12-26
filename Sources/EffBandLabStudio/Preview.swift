@@ -4,8 +4,31 @@ import Foundation
 import EffBandLabCore
 #endif
 
-/// Exactly one immutable source per player. Transport is atomic in C++, mastering
-/// runs on the worker actor, and only the source node calls render in production.
+/// A separate actor serializes program changes independently of file I/O or
+/// measurement. Cancelled edits waiting behind other edits cost no DSP setup.
+actor LiveMixer {
+    func publish(_ track: Track, route: FXRoute, settings: ebl_settings) throws {
+        try Task.checkCancellation()
+        let stages = route.stages
+        var master = settings
+        let result: Int32
+        if route.layers.isEmpty {
+            result = ebl_player_set_live(track.player.handle, stages.flatMap(\.values), Int32(stages.count),
+                                         &master, settings.input_gain_db)
+        } else {
+            result = route.layers.withRows(inserts: true) { rows in
+                ebl_player_set_layers(track.player.handle, rows, Int32(rows.count),
+                                      stages.flatMap(\.values), Int32(stages.count), &master, settings.input_gain_db)
+            }
+        }
+        guard result != 0 else {
+            throw StudioError("Couldn't prepare live effects. Try bypassing an effect or shortening a delay.")
+        }
+    }
+}
+
+/// Exactly one immutable source per player. Transport is atomic in C++.
+/// Live effects and mastering run in the source node's render callback.
 final class Preview: @unchecked Sendable {
     let handle: OpaquePointer
     let rate: Double
@@ -27,6 +50,7 @@ final class Preview: @unchecked Sendable {
     func original(_ value: Bool) { ebl_player_set_original(handle, value ? 1 : 0) }
     func loop(_ value: Bool) { ebl_player_set_loop(handle, value ? 1 : 0) }
     func levelMatch(_ value: Bool) { ebl_player_set_level_match(handle, value ? 1 : 0) }
+    var liveLatency: Int { Int(ebl_player_live_latency(handle)) }
     var meters: ebl_meters {
         var m = ebl_meters()
         ebl_player_meters(handle, &m)
@@ -35,8 +59,15 @@ final class Preview: @unchecked Sendable {
 
     func master(_ settings: ebl_settings, request: UInt64, effects: EffectInput? = nil) throws -> Mix {
         var s = settings, m = Measurement()
-        guard ebl_player_master_from(handle, effects?.audio.handle, &s, request, &m.stats,
-                                     Int32(Measurement.buckets), &m.mins, &m.maxs) != 0 else {
+        let result: Int32
+        if let effects, let sum = effects.layerSum {
+            result = ebl_player_master_with_mix(handle, effects.audio.handle, sum.handle, &s, request, &m.stats,
+                                                Int32(Measurement.buckets), &m.mins, &m.maxs)
+        } else {
+            result = ebl_player_master_from(handle, effects?.audio.handle, &s, request, &m.stats,
+                                            Int32(Measurement.buckets), &m.mins, &m.maxs)
+        }
+        guard result != 0 else {
             try Task.checkCancellation()
             throw StudioError("The preview could not be rendered. Try adjusting a control or shortening the file.")
         }
@@ -76,7 +107,15 @@ final class Preview: @unchecked Sendable {
 }
 
 @MainActor
-final class AudioOutput {
+protocol PreviewOutput: AnyObject {
+    var running: Bool { get }
+    func start(_ player: Preview) throws
+    func fadeThenStop()
+    func stop()
+}
+
+@MainActor
+final class AudioOutput: PreviewOutput {
     private var engine: AVAudioEngine?
     private var pauseTask: Task<Void, Never>?
     #if os(iOS)
@@ -85,6 +124,10 @@ final class AudioOutput {
     var running: Bool { engine?.isRunning == true }
 
     func start(_ player: Preview) throws {
+        try start(rate: player.rate, render: player.makeRenderBlock())
+    }
+
+    func start(rate: Double, render: @escaping AVAudioSourceNodeRenderBlock) throws {
         pauseTask?.cancel()
         guard Preview.hasMixer else {
             throw StudioError("The system audio mixer is unavailable. You can still export the master.")
@@ -97,14 +140,14 @@ final class AudioOutput {
         #endif
 
         if let engine, engine.isRunning { return }
-        guard let format = AVAudioFormat(standardFormatWithSampleRate: player.rate, channels: 2) else {
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2) else {
             throw StudioError("This sample rate can't be played on the current audio device.")
         }
         let next = AVAudioEngine()
         guard next.outputNode.outputFormat(forBus: 0).sampleRate > 0 else {
             throw StudioError("Choose an audio output, then press Play again.")
         }
-        let source = player.makeSourceNode(format: format)
+        let source = AVAudioSourceNode(format: format, renderBlock: render)
         next.attach(source)
         next.connect(source, to: next.mainMixerNode, format: format)
         next.prepare()

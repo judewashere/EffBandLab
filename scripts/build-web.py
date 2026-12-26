@@ -16,6 +16,8 @@ NATIVE = ROOT / 'Sources/EffBandLabStudio/Resources/Codecs'
 FILES = (
     'index.html', 'style.css', 'app.js', 'audio.js', 'visuals.js', 'presets.js', 'bandlab.js', 'bandlab-link.js', 'demo/dream.flac',
     'mixer/surf.flac', 'mixer.js', 'rack.js', 'recorder.js', 'engine/recording.js', 'engine/layers.js',
+    'engine/live.js', 'engine/live-resample.js', 'live.js', 'engine/sampler.js', 'sampler.js', 'sample-wave.js',
+    'engine/project.js', 'engine/recovery.js', 'backups.js',
     'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png',
     'engine/index.js', 'engine/worker.js', 'engine/runtime.js', 'engine/media-info.js',
     'engine/wav-reader.js', 'engine/wav-writer.js', 'engine/aiff-reader.js', 'engine/effbandlab.wasm',
@@ -61,7 +63,7 @@ def bundle(entry):
                 source = source[:start] + code + source[end:]
         if name == 'engine/index.js':
             start = source.index('  const response = await fetch(')
-            end = source.index('  const ui = createRuntime', start)
+            end = source.index('  const module = await WebAssembly.compile', start)
             code = "  const bytes = Uint8Array.from(atob('" + encoded('engine/effbandlab.wasm') + "'), c => c.charCodeAt(0)).buffer;\n"
             source = source[:start] + code + source[end:]
             worker = json.dumps(bundle('engine/worker.js'))

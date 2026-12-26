@@ -3,6 +3,7 @@
 #include "analysis.hpp"
 #include "engine.hpp"
 #include "fx.hpp"
+#include "layers.hpp"
 #include "match.hpp"
 #include "player.hpp"
 #include "recorder.hpp"
@@ -19,6 +20,9 @@ struct ebl_audio {
 struct ebl_player {
   ebl::Player player;
 };
+struct ebl_live {
+  ebl::Live stream;
+};
 
 namespace {
 void report(const char *message, char *err, int32_t len) {
@@ -31,6 +35,7 @@ ebl_audio *wrap(ebl::Audio &&a) {
   if (a.frames() == 0) return nullptr;
   return new ebl_audio{std::make_shared<const ebl::Audio>(std::move(a))};
 }
+std::shared_ptr<const ebl::Audio> retainLayer(const ebl_audio *audio) { return audio->data; }
 } // namespace
 
 ebl_audio *ebl::takeAudio(Audio &&audio) noexcept {
@@ -177,8 +182,32 @@ ebl_audio *ebl_recorder_mix(const ebl_audio *backing, const ebl_audio *take,
 int32_t ebl_fx_valid(const double *stages, int32_t count) {
   return ebl::fx::valid(stages, count) ? 1 : 0;
 }
-ebl_audio *ebl_apply_fx(const ebl_audio *audio, const double *stages, int32_t count,
-                        ebl_progress_fn progress, void *ctx) {
+ebl_live *ebl_live_create(double rate, const double *rows, int32_t count,
+                          const ebl_settings *master, double gain) {
+  try {
+    auto live = std::make_unique<ebl_live>();
+    if (!live->stream.prepare(rate, rows, count, master, gain)) return nullptr;
+    return live.release();
+  } catch (const std::bad_alloc &) {
+    return nullptr;
+  }
+}
+void ebl_live_free(ebl_live *live) { delete live; }
+int32_t ebl_live_process(ebl_live *live, float *left, float *right, int32_t frames) {
+  return live && live->stream.process(left, right, frames);
+}
+int32_t ebl_live_process_finite(ebl_live *live, float *left, float *right, int32_t frames,
+                                int32_t remaining) {
+  return live && live->stream.process(left, right, frames, remaining);
+}
+int32_t ebl_live_latency(const ebl_live *live) { return live ? live->stream.latency() : 0; }
+int32_t ebl_live_update(ebl_live *live, const double *rows, int32_t count,
+                        const ebl_settings *master, double gain) {
+  return live && live->stream.update(rows, count, master, gain);
+}
+void ebl_live_reset(ebl_live *live) { if (live) live->stream.reset(); }
+static ebl_audio *applyFx(const ebl_audio *audio, const double *stages, int32_t count,
+                          ebl_progress_fn progress, void *ctx, bool normalize) {
   if (!audio || !ebl::fx::valid(stages, count)) return nullptr;
   try {
     if (progress && !progress(0, ctx)) return nullptr;
@@ -199,11 +228,19 @@ ebl_audio *ebl_apply_fx(const ebl_audio *audio, const double *stages, int32_t co
     }
     ebl::Progress callback;
     if (progress) callback = [=](double v) { return progress(v, ctx) != 0; };
-    if (!ebl::fx::apply(output, stages, count, callback.range(.04, 1))) return nullptr;
+    if (!ebl::fx::apply(output, stages, count, callback.range(.04, 1), normalize)) return nullptr;
     return wrap(std::move(output));
   } catch (const std::bad_alloc &) {
     return nullptr;
   }
+}
+ebl_audio *ebl_apply_fx(const ebl_audio *audio, const double *stages, int32_t count,
+                        ebl_progress_fn progress, void *ctx) {
+  return applyFx(audio, stages, count, progress, ctx, true);
+}
+ebl_audio *ebl_apply_fx_headroom(const ebl_audio *audio, const double *stages, int32_t count,
+                                 ebl_progress_fn progress, void *ctx) {
+  return applyFx(audio, stages, count, progress, ctx, false);
 }
 ebl_audio *ebl_audio_resample(const ebl_audio *a, double sr) {
   return ebl_audio_resample_with_progress(a, sr, nullptr, nullptr);
@@ -319,7 +356,40 @@ void ebl_player_seek(ebl_player *p, double s) { if (p) p->player.seek(s); }
 void ebl_player_set_original(ebl_player *p, int32_t v) { if (p) p->player.setOriginal(v != 0); }
 void ebl_player_set_loop(ebl_player *p, int32_t v) { if (p) p->player.setLoop(v != 0); }
 void ebl_player_set_level_match(ebl_player *p, int32_t v) { if (p) p->player.setLevelMatch(v != 0); }
+int32_t ebl_player_set_layers(ebl_player *p, const ebl_layer *layers, int32_t layer_count,
+                              const double *rows, int32_t count,
+                              const ebl_settings *master, double gain) {
+  if (!p) return 0;
+  try {
+    ebl::LayerPlan plan;
+    return plan.capture(layers, layer_count, retainLayer) &&
+           p->player.setLive(rows, count, master, gain, &plan);
+  } catch (const std::bad_alloc &) {
+    return 0;
+  }
+}
+ebl_audio *ebl_mix_layers(const ebl_layer *layers, int32_t layer_count, double rate,
+                          int64_t frames, ebl_progress_fn progress, void *context) {
+  try {
+    ebl::LayerPlan plan;
+    if (!plan.capture(layers, layer_count, retainLayer)) return nullptr;
+    return wrap(ebl::mixLayers(plan, rate, frames, progress, context));
+  } catch (const std::bad_alloc &) {
+    return nullptr;
+  }
+}
 void ebl_player_meters(ebl_player *p, ebl_meters *out) { if (p && out) p->player.meters(*out); }
+int32_t ebl_player_set_live(ebl_player *p, const double *rows, int32_t count,
+                            const ebl_settings *master, double gain) {
+  if (!p) return 0;
+  try {
+    return p->player.setLive(rows, count, master, gain);
+  } catch (const std::bad_alloc &) {
+    return 0;
+  }
+}
+void ebl_player_clear_live(ebl_player *p) { if (p) p->player.clearLive(); }
+int32_t ebl_player_live_latency(const ebl_player *p) { return p ? p->player.liveLatency() : 0; }
 uint64_t ebl_player_request(ebl_player *p) { return p ? p->player.request() : 0; }
 int32_t ebl_player_master(ebl_player *p, const ebl_settings *s, uint64_t request, ebl_stats *stats,
                          int32_t buckets, float *mins, float *maxs) {
@@ -332,6 +402,17 @@ int32_t ebl_player_master_from(ebl_player *p, const ebl_audio *input, const ebl_
   try {
     return p->player.master(*s, request, stats, buckets, mins, maxs,
                             input ? input->data.get() : nullptr) ? 1 : 0;
+  } catch (const std::bad_alloc &) {
+    return 0;
+  }
+}
+int32_t ebl_player_master_with_mix(ebl_player *p, const ebl_audio *input, const ebl_audio *mix,
+                                  const ebl_settings *s, uint64_t request, ebl_stats *stats,
+                                  int32_t buckets, float *mins, float *maxs) {
+  if (!p || !input || !mix || !s) return 0;
+  try {
+    return p->player.master(*s, request, stats, buckets, mins, maxs,
+                            input->data.get(), mix->data.get());
   } catch (const std::bad_alloc &) {
     return 0;
   }

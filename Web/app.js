@@ -1,22 +1,40 @@
 import { createMasteringEngine } from './engine/index.js';
-import { Preview, testSignal, layeredDemo, readTrack, rateOptions } from './audio.js';
+import { Preview, testSignal, layeredDemo, playbackGain, readTrack, rateOptions } from './audio.js';
 import { bindMixer, bindTools } from './mixer.js';
 import { bindRack } from './rack.js';
 import { bindRecorder } from './recorder.js';
+import { bindSampler } from './sampler.js';
 import { element, rateLabel, stamp, number, createProfiles, fringe, drawCurve, drawWave, paintPreview } from './visuals.js';
-import { bindPresets, presetControls } from './presets.js';
+import { bindBackups } from './backups.js';
+import { bindPresets, presetControls, restorePreset } from './presets.js';
 
 const $ = element;
 const setPressed = (id, state) => $(id).setAttribute('aria-pressed', String(state));
-const preview = new Preview(() => paintPreview(preview));
+const preview = new Preview(() => paintPreview(preview), {
+  error:report,
+  stopped() {
+    queueMicrotask(() => {
+      if (deferred && !preview.playing && !locked) schedule(true);
+    });
+  },
+  mode(value) {
+    const label = $('liveMode');
+    label.hidden = false;
+    label.dataset.mode = value;
+    label.textContent = value === 'rendered' ? 'Rendered' : 'Live FX';
+    label.title = value === 'rendered' ? 'Live processing is unavailable. Playing the measured preview.' :
+      'Track and master effects run during playback. Pause for full-track measurements.';
+  }
+});
 const frameLimit = (navigator.deviceMemory || (navigator.maxTouchPoints > 1 ? 4 : 8)) <= 4
   ? 14400000 : 36000000;
 const bands = ['low_db', 'mid_db', 'high_db'];
 const faders = ['intensity', ...bands, 'input_gain_db', 'ceiling_db', 'amount'];
-let engine, source, master, settings, applied, reference, presets, mixer, rack, showTool, mixing, recording;
+let engine, source, master, settings, applied, reference, presets, mixer, rack, showTool, mixing, recording, sampler;
 let waiting = false, locked = true, original = false, amount = 70;
+let backups;
 let generation = 0, timer = null, downloadURL = null;
-let lastWave = null;
+let lastWave = null, deferred = false, dryGain = -4.5;
 
 function progress(label = '', fraction = 0) {
   if ($('activity').textContent !== label) $('activity').textContent = label;
@@ -48,7 +66,7 @@ function showFader(key) {
   const output = slider.parentElement.querySelector('output');
   const percent = key === 'intensity' || key === 'amount';
   const auto = key === 'input_gain_db' && settings.auto_gain;
-  const value = auto ? master?.autoGainDb ?? source?.autoGainDb ?? settings.input_gain_db :
+  const value = auto ? dryGain :
     key === 'amount' ? amount : settings[key];
   slider.value = value;
   const min = Number(slider.min), max = Number(slider.max);
@@ -62,27 +80,44 @@ function showFader(key) {
   slider.disabled = locked || !!auto || (bands.includes(key) && !!settings.eq_bypass);
 }
 
+// Freeze automatic gain from the unprocessed project. A boost in either
+// insert chain must remain a boost on playback and in the exported file.
+function resolvedSettings(controls = settings, gain = dryGain) {
+  return {...controls, fx:controls.fxBypass ? undefined : controls.fx, insertHeadroom:true, auto_gain:0,
+    input_gain_db:controls.auto_gain ? gain : controls.input_gain_db};
+}
+
 function sync() {
   const loaded = !!source, ready = !!master && !waiting;
+  const pending = mixer.pending && !deferred;
   presets.sync(locked);
-  mixer.sync(locked);
-  rack(settings.fx,locked);
-  recording(locked || waiting || mixer.pending);
+  mixer.sync(locked, deferred);
+  rack(settings.fx,locked,!!settings.fxBypass);
+  recording(locked || (waiting && !deferred) || pending);
+  sampler(locked || pending);
+  backups.sync(locked);
+  $('editSample').disabled = locked || pending;
   const dirty = presets.active || !!settings.fx?.length || !!reference || amount !== 70 ||
     Object.keys(engine.defaults).some(key => settings[key] !== engine.defaults[key]);
   $('reset').disabled = locked || !dirty;
-  for (const id of ['choose', 'demo', 'vocal', 'open', 'trackChoice']) $(id).disabled = locked || mixer.pending;
-  $('add').disabled = !loaded || locked || mixer.pending;
+  for (const id of ['choose', 'demo', 'vocal', 'open', 'trackChoice']) $(id).disabled = locked || pending;
+  $('add').disabled = !loaded || locked || pending;
   $('remove').disabled = locked;
   $('add').textContent = reference ? 'Replace' : 'Add reference';
   $('remove').hidden = $('amountControl').hidden = !reference;
   $('refName').textContent = reference ? reference.title : 'Reference';
-  $('export').disabled = !ready || locked;
+  const paused = !!(reference && amount && applied && !applied.match_enabled);
+  $('referenceHint').textContent = paused ?
+    'Match paused. Both tracks need at least three seconds of measurable audio.' :
+    'Match tone, width and loudness to a second track.';
+  $('showMatch').classList.toggle('matchPaused',paused);
+  $('showMatch').title = paused ? 'Reference matching paused' : 'Reference matching';
+  $('export').disabled = (!ready && !deferred) || locked;
   $('open').hidden = $('player').hidden = $('readings').hidden = !loaded;
   if (!loaded) $('compactPlay').hidden = true;
   $('drop').hidden = loaded;
   $('monitor').classList.toggle('empty', !loaded);
-  $('monitor').setAttribute('aria-busy', String(locked || waiting));
+  $('monitor').setAttribute('aria-busy', String(locked || (waiting && !deferred)));
   $('picker').disabled = $('eq').disabled = $('auto_gain').disabled = locked;
   $('picker').value = String(settings.profile);
   const buttons = $('profiles').children;
@@ -112,12 +147,19 @@ function sync() {
   setPressed('loop', preview.loop);
   const selected = (original || !master) ? source : master;
   $('monitor').classList.toggle('isOriginal', selected === source);
+  const live = resolvedSettings();
+  if (reference && amount && applied?.match_enabled)
+    for (const key of ['match_enabled','match_gains_db','match_trim_db','match_width']) live[key] = applied[key];
+  const level = playbackGain(source,master,$('level').checked);
+  preview.configure(engine.module, mixer.project, live, original, level);
   playAction(() => preview.select(selected, $('level').checked));
-  if (lastWave !== selected) {
-    lastWave = selected;
-    drawWave(selected);
+  const waveform = deferred ? source : selected;
+  if (lastWave !== waveform) {
+    lastWave = waveform;
+    drawWave(waveform);
   }
-  const stats = original ? source.stats : ready ? master.stats : null;
+  const stats = original && !mixer.pending ? source.stats : !original && ready ? master.stats : null;
+  $('measureNote').hidden = !deferred;
   $('lufs').textContent = number(stats?.lufs_integrated);
   $('peak').textContent = number(stats?.true_peak_db);
   $('lra').textContent = number(preview.duration >= 3 ? stats?.lra : null);
@@ -157,8 +199,18 @@ async function restoreSource() {
   }
 }
 
+// Muting the last audible layer or trimming to a one-shot should not
+// invalidate a project. Keep its reference and retry after the next edit.
+async function matchSettings(processor,ref,strength,base,notify,existing) {
+  try { return await processor.match(ref,strength/100,base,notify); }
+  catch (error) {
+    if (existing && error.name==='MatchSignalError') return null;
+    throw error;
+  }
+}
+
 async function makeMix(revision, ref) {
-  const base = settings;
+  const base = resolvedSettings();
   const matching = ref && amount > 0;
   const start = matching ? .55 : 0;
   const onProgress = (label, offset, weight) => p => {
@@ -168,11 +220,11 @@ async function makeMix(revision, ref) {
   if (matching) {
     const notify = onProgress('Matching reference…', 0, start);
     notify(0);
-    const match = await engine.match(ref, amount / 100, base, notify);
+    const match = await matchSettings(engine,ref,amount,base,notify,ref===reference);
     if (revision !== generation) return false;
     parameters = { ...base, ...match };
   }
-  const notify = onProgress('Rendering master…', start, 1 - start);
+  const notify = onProgress('Measuring master…', start, 1 - start);
   notify(0);
   const next = await engine.render(parameters, notify);
   if (revision !== generation) return false;
@@ -186,7 +238,7 @@ async function sumProject(project, revision) {
   const controller = mixing = new AbortController();
   const notify = p => { if (revision === generation) progress('Mixing layers…',p); };
   notify(0);
-  const result = await engine.mixLayers(project.items, project.rate, frameLimit, notify, controller.signal);
+  const result = await engine.mixLayers(project.items, project.rate, frameLimit, notify, controller.signal, true);
   if (revision !== generation) throw new DOMException('Newer layer edit', 'AbortError');
   return {...result, title:project.name, codec:project.items.length === 1 ? '1 layer' : project.items.length+' layers'};
 }
@@ -194,46 +246,65 @@ async function sumProject(project, revision) {
 function schedule(immediate = false) {
   const revision = invalidate();
   waiting = !!source;
+  // Listening never depends on the file worker. Only reference fitting and
+  // loudness-matched monitoring need fresh measurements while playing.
+  deferred = !!source && preview.live && !reference && !$('level').checked;
   sync();
-  if (!source) return;
-  progress(mixer.pending ? 'Mixing layers…' : 'Rendering master…');
-  timer = setTimeout(async () => {
-    const project = mixer.pending ? mixer.project : null;
-    try {
-      // Never publish a partial edit. The previous mix remains playable and
-      // exports stay disabled until the latest arrangement is mastered.
-      let next;
-      if (project) {
-        next = await sumProject(project,revision);
-        const measured = await engine.load(next);
-        if (revision !== generation) return;
-        Object.assign(next,measured);
-      }
-      if (!await makeMix(revision, reference)) return;
-      if (project) {
-        source = next;
-        mixer.commit(project);
-        playAction(() => preview.replace(source, original ? source : master, $('level').checked));
-      }
-    } catch (error) {
+  if (!source || deferred) { progress(); return; }
+  progress(mixer.pending ? 'Mixing layers…' : 'Measuring master…');
+  timer = setTimeout(() => measure(revision), immediate ? 0 : preview.live ? 400 : 135);
+}
+
+async function measure(revision) {
+  const project = mixer.pending ? mixer.project : null;
+  try {
+    // Never publish a partial edit. The previous mix remains playable and
+    // exports stay disabled until the latest arrangement is mastered.
+    let next;
+    if (project) {
+      next = await sumProject(project,revision);
+      const measured = await engine.load(next);
       if (revision !== generation) return;
-      if (project) {
-        mixer.rollback();
-        if (!await restoreSource()) return;
-        report(error);
-        schedule(true);
-        return;
-      }
-      master = null;
-      applied = null;
-      waiting = false;
-      original = true;
-      if (lostRuntime(error) && !await restoreSource()) return;
-      report(error);
+      Object.assign(next,measured);
     }
-    progress();
-    sync();
-  }, immediate ? 0 : 135);
+    if (!await makeMix(revision, reference)) return;
+    if (project) {
+      source = next;
+      mixer.commit(project);
+      playAction(() => preview.replace(source, original ? source : master, $('level').checked));
+    }
+  } catch (error) {
+    if (revision !== generation) return;
+    if (project) {
+      mixer.rollback();
+      if (!await restoreSource()) return;
+      report(error);
+      schedule(true);
+      return;
+    }
+    master = null;
+    applied = null;
+    waiting = false;
+    original = true;
+    if (lostRuntime(error) && !await restoreSource()) return;
+    report(error);
+  }
+  progress();
+  sync();
+  return !!master && !waiting;
+}
+
+// User actions that consume a complete file must first commit the newest
+// live draft. Never download a master measured before the last edit.
+async function commitLive() {
+  if (!deferred) return true;
+  const revision = invalidate();
+  deferred = false;
+  locked = true;
+  preview.pause();
+  sync();
+  try { return await measure(revision); }
+  finally { locked = false; sync(); }
 }
 
 function edit(key, value) {
@@ -244,6 +315,11 @@ function edit(key, value) {
 }
 
 async function openTrack(input, asReference = false, append = false) {
+  if (Array.isArray(input) && input.some(file=>/\.eblproj$/i.test(file.name))) {
+    if (input.length!==1 || asReference) return report(new Error('Open one project backup at a time.'));
+    return backups.open(input[0]);
+  }
+  if (deferred && !await commitLive()) return;
   if (locked || mixer.pending || document.querySelector('dialog[open]') || (asReference && !source)) return;
   const files = Array.isArray(input) ? input : [input];
   if (!files.length) return;
@@ -266,6 +342,7 @@ async function openTrack(input, asReference = false, append = false) {
   progress(reading);
   let staged = false;
   try {
+    if (!append && !asReference && source) await backups.flush();
     const notify = p => progress(reading, p);
     let next, tracks = [], project;
     if (input?.recording) {
@@ -305,11 +382,14 @@ async function openTrack(input, asReference = false, append = false) {
         mixer.commit(project,true);
         playAction(() => preview.replace(source, original ? source : master, $('level').checked));
       } else {
+        dryGain = measured.autoGainDb;
+        $('liveMode').hidden = true;
         source = {...next,...measured};
         mixer.commit(project);
         reference = master = lastWave = applied = null;
         original = false;
         preview.load(source);
+        backups.begin();
       }
       if (mixer.count > 1) showTool('Layers');
       locked = false;
@@ -331,6 +411,58 @@ async function openTrack(input, asReference = false, append = false) {
   sync();
 }
 
+// A match or an effects graph can still fail after the file is decoded.
+// Stage it on an independent worker. Keep the current project, transport
+// and export buffers intact until the replacement has a playable master.
+async function restoreProject(saved,notify) {
+  if (locked) throw new Error('Wait for the studio to finish processing.');
+  const restored = restorePreset(saved.controls);
+  const nextSettings = {...engine.defaults,...restored.settings,fxBypass:saved.fxBypass};
+  const base = resolvedSettings(nextSettings,saved.dryGain);
+  const project = mixer.fromBackup(saved.project);
+  const ref = saved.reference || null;
+  locked = true;
+  invalidate();
+  preview.pause();
+  sync();
+  let candidate;
+  try {
+    candidate = await createMasteringEngine();
+    const mix = await candidate.mixLayers(project.items, project.rate, frameLimit, p=>notify(.45*p), undefined, true);
+    notify(.45);
+    const measurement = await candidate.load(mix);
+    const nextSource = {...mix,...measurement,title:project.name,
+      codec:project.items.length===1 ? '1 layer' : project.items.length+' layers'};
+    const match = ref && restored.amount > 0 ?
+      await matchSettings(candidate,ref,restored.amount,base,p=>notify(.45+.2*p),true) : null;
+    const parameters = {...base,...match};
+    const nextMaster = await candidate.render(parameters,p=>notify(.65+.35*p));
+    const old = engine;
+    engine = candidate;
+    candidate = undefined;
+    old.dispose();
+    mixer.commit(project,false,saved.active);
+    source = nextSource;
+    master = nextMaster;
+    applied = parameters;
+    settings = nextSettings;
+    dryGain = saved.dryGain;
+    amount = restored.amount;
+    reference = ref;
+    original = deferred = waiting = false;
+    lastWave = null;
+    presets.clear();
+    $('message').hidden = $('liveMode').hidden = true;
+    preview.load(source);
+    showTool('Layers');
+  } finally {
+    candidate?.dispose();
+    locked = false;
+    if (waiting) schedule(true);
+    else sync();
+  }
+}
+
 function bindControls() {
   presets = bindPresets({
     profiles: engine.profiles,
@@ -344,11 +476,41 @@ function bindControls() {
       schedule(true);
     }
   });
-  mixer = bindMixer({schedule,report,currentTime:() => preview.time,presets,frameLimit});
-  rack = bindRack({apply:fx => edit('fx',fx),presets});
+  mixer = bindMixer({schedule,report,currentTime:() => preview.time,presets,frameLimit,
+    metadata:()=>backups.sync(locked)});
   showTool = bindTools(draw);
-  recording = bindRecorder({engine,preview,mixer,frameLimit,
+  rack = bindRack({presets, mixer, report, openFX:() => showTool('Fx'),
+    bypassMaster:value => edit('fxBypass',value),
+    applyMaster(fx) {
+      if (!fx && settings.fxBypass) settings = {...settings,fxBypass:false};
+      edit('fx',fx);
+    }
+  });
+  // Capture belongs to this window and survives a project worker swap.
+  recording = bindRecorder({preview,mixer,frameLimit,commitLive:() => deferred && commitLive(),
     keep:(recording,offset) => openTrack({recording,offset},false,true)});
+  sampler = bindSampler({preview,mixer,frameLimit,openTrack,commitLive,report,
+    showLayers:() => showTool('Layers')});
+  let latest, controlSource;
+  backups = bindBackups({frameLimit,boundedName,report,pause:()=>preview.pause(),restore:restoreProject,
+    rename(name) {
+      if (!source || locked) return;
+      source.title = name;
+      mixer.rename(name);
+      $('title').textContent = name;
+    },
+    snapshot() {
+      const project = mixer.project;
+      if (!project) { latest = controlSource = null; return null; }
+      const active = project.items.indexOf(mixer.selected);
+      if (latest?.project!==project || latest.active!==active || controlSource!==settings ||
+          latest.reference!==reference || latest.controls.matchAmount!==amount || latest.dryGain!==dryGain) {
+        latest = {project,active,controls:presetControls(settings,amount),reference,dryGain,fxBypass:!!settings.fxBypass};
+        controlSource = settings;
+      }
+      return latest;
+    }
+  });
   // Saving, renaming and deleting can change Reset without a DSP revision.
   $('presetDialog').addEventListener('close', sync);
   createProfiles(engine, profile => edit('profile', profile));
@@ -429,7 +591,7 @@ function bindTransport() {
   function seek(t) { playAction(() => preview.seek(t)); }
   $('original').onclick = () => select(true);
   $('master').onclick = () => select(false);
-  $('level').addEventListener('change', sync);
+  $('level').addEventListener('change', () => deferred ? schedule() : sync());
   $('play').onclick = $('compactPlay').onclick = toggle;
   // Keep listening available when the waveform has scrolled out of reach.
   if (typeof IntersectionObserver !== 'undefined') {
@@ -461,7 +623,7 @@ function bindTransport() {
       seek(preview.time + (e.shiftKey ? .25 : 5) * (e.code === 'ArrowLeft' ? -1 : 1));
     }
   });
-  window.addEventListener('pagehide', () => preview.pause());
+  window.addEventListener('pagehide', () => { preview.pause(); preview.release(); });
 }
 
 function forgetDownload() {
@@ -545,7 +707,8 @@ function suggestedName(profile, kind) {
 function bindExport() {
   const save = $('save');
   let exportTicket = 0, controller, suggestion;
-  $('export').onclick = () => {
+  $('export').onclick = async () => {
+    if (deferred && !await commitLive()) return;
     if (!master || locked || waiting || $('presetDialog').open) return;
     preview.pause();
     const name = engine.profiles[settings.profile].name;

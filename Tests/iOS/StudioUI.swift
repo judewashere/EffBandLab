@@ -42,6 +42,13 @@ final class StudioUI: XCTestCase {
         XCTAssertTrue(app.buttons["Try vocal demo"].waitForExistence(timeout: 15))
         shot("01-Home")
         checkRecord("01a-Record")
+        touch("backup.open")
+        let restoreFile = app.buttons["backup.restore"].firstMatch
+        XCTAssertTrue(restoreFile.waitForExistence(timeout: 8))
+        XCTAssertTrue(restoreFile.isHittable)
+        XCTAssertFalse(app.buttons["backup.save"].exists)
+        touch("backup.done")
+        XCTAssertTrue(restoreFile.waitForNonExistence(timeout: 5))
         touch("Try vocal demo")
         let master = app.buttons["Master"].firstMatch
         XCTAssertTrue(master.waitForExistence(timeout: 15))
@@ -85,6 +92,60 @@ final class StudioUI: XCTestCase {
         touch("Test signal")
         XCTAssertTrue(ready.wait(for: \.isEnabled, toEqual: true, timeout: 20))
         shot("05-Recalled")
+        // Verify independent racks and sampler setup silently. Neither the
+        // keyboard nor transport is triggered by these control checks.
+        touch("fx.track")
+        touch("fx.effect.5")
+        XCTAssertTrue(app.buttons["Duplicate"].firstMatch.waitForExistence(timeout: 5))
+        shot("05a-Track-FX")
+        touch("fx.done")
+        touch("fx.master")
+        XCTAssertTrue(app.buttons["fx.effect.8"].firstMatch.waitForExistence(timeout: 5))
+        shot("05b-Master-FX")
+        touch("fx.done")
+        touch("sampler.open")
+        XCTAssertTrue(app.buttons["sampler.record"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["sampler.apply"].firstMatch.isHittable)
+        XCTAssertTrue(app.buttons["sampler.layer"].firstMatch.isHittable)
+        XCTAssertTrue(app.textFields["sampler.In"].firstMatch.exists)
+        XCTAssertTrue(app.textFields["sampler.Out"].firstMatch.exists)
+        shot("05c-Sampler")
+        touch("sampler.cancel")
+        XCTAssertTrue(ready.wait(for: \.isEnabled, toEqual: true, timeout: 20))
+        touch("layers.open")
+        XCTAssertTrue(app.buttons["layers.add"].firstMatch.waitForExistence(timeout: 5))
+        touch("layers.duplicate")
+        let second = app.buttons["layers.select.1"].firstMatch
+        XCTAssertTrue(second.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["layers.solo.1"].firstMatch.exists)
+        XCTAssertTrue(app.buttons["layers.mute.0"].firstMatch.exists)
+        shot("05d-Layers")
+        touch("layers.undo")
+        XCTAssertTrue(second.waitForNonExistence(timeout: 20))
+        touch("layers.done")
+        XCTAssertTrue(ready.wait(for: \.isEnabled, toEqual: true, timeout: 20))
+        // Only a generated stereo test signal is saved in the disposable
+        // simulator. Neither the hardware nor a file provider is opened.
+        touch("backup.open")
+        let snapshot = app.buttons["backup.snapshot"].firstMatch
+        XCTAssertTrue(snapshot.waitForExistence(timeout: 10))
+        XCTAssertTrue(snapshot.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        XCTAssertTrue(app.buttons["backup.save"].firstMatch.isHittable)
+        shot("05e-Backups")
+        if !snapshot.isHittable { app.swipeUp() }
+        touch("backup.snapshot")
+        let copy = app.buttons["backup.current"].firstMatch
+        XCTAssertTrue(copy.waitForExistence(timeout: 20))
+        if !copy.isHittable { app.swipeUp() }
+        touch("backup.current")
+        let restore = app.buttons["backup.confirm"].firstMatch
+        XCTAssertTrue(restore.waitForExistence(timeout: 20))
+        if !restore.isHittable { app.swipeUp() }
+        shot("05f-ReviewBackup")
+        touch("backup.confirm")
+        touch("Replace current project")
+        XCTAssertTrue(restore.waitForNonExistence(timeout: 20))
+        XCTAssertTrue(ready.wait(for: \.isEnabled, toEqual: true, timeout: 20))
         let track = app.buttons.matching(NSPredicate(format:"label CONTAINS %@", "Stereo test signal")).firstMatch
         XCTAssertTrue(track.waitForExistence(timeout: 5))
         track.tap()

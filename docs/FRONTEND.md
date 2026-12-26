@@ -2,6 +2,10 @@ GATE: OPEN 4 (rounds used up)
 
 # Studio interface review
 
+## Current studio walkthrough
+
+The public iPhone Home Screen workflow now includes [track and master inserts](previews/web-app-inserts.png), the [sample editor](previews/web-app-sampler.png), the [instrument](previews/web-app-keys.png) and [project backups](previews/web-app-backups.png). The saved file [opens back into the layer mixer](previews/web-app-reopened.png). For the native layout, see [iPhone layers](previews/iphone-layers.png), [iPhone sampler](previews/iphone-sampler.png) and [iPad backups](previews/ipad-backups.png). These screenshots come from separate simulator tests. The gate and findings below describe the earlier design review.
+
 ## Accepted exceptions
 
 | Check | Location | Reason |

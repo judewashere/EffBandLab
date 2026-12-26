@@ -15,6 +15,7 @@ extern "C" {
 typedef struct ebl_audio ebl_audio;
 typedef struct ebl_player ebl_player;
 typedef struct ebl_recorder ebl_recorder;
+typedef struct ebl_live ebl_live;
 
 /* MP3 Xing/Info metadata. packet_count excludes the metadata frame. A
  * positive pcm_frames is the gapless length, in frames per channel. The
@@ -142,6 +143,40 @@ int32_t ebl_fx_valid(const double *stages, int32_t count);
  * source nor settings change on failure or cancellation (NULL result). */
 ebl_audio *ebl_apply_fx(const ebl_audio *audio, const double *stages, int32_t count,
                         ebl_progress_fn progress, void *ctx);
+/* Same as ebl_apply_fx, retaining peaks above unity for further processing.
+ * Use before layer gains and mastering. No final whole-file normalization. */
+ebl_audio *ebl_apply_fx_headroom(const ebl_audio *audio, const double *stages, int32_t count,
+                                 ebl_progress_fn progress, void *ctx);
+
+/* ---- live stereo inserts and mastering ----
+ * Up to two ordered racks, each using the same 12-double rows as offline.
+ * Flatten the active rows into one sequence. NULL master or master->bypass
+ * disables mastering after the inserts. Resolve input gain beforehand,
+ * including when using automatic gain. Valid range is -20..+20 dB.
+ * Creation and destruction belong off the audio thread. The processor
+ * copies settings and parameters and owns its history. */
+#define EBL_LIVE_MAX_STAGES (2 * EBL_FX_MAX_STAGES)
+#define EBL_LIVE_MAX_FRAMES 2048
+ebl_live *ebl_live_create(double sample_rate, const double *stages, int32_t count,
+                          const ebl_settings *master, double resolved_gain_db);
+void ebl_live_free(ebl_live *live);
+/* One caller at a time. Two distinct, nonoverlapping float32 buffers.
+ * Returns 1 on success, 0 for invalid pointers or frame counts.
+ * Process 1..2048 frames at a time, without allocating, waiting or locking.
+ * At the end of a stream, send zero input to flush latency and tails. */
+int32_t ebl_live_process(ebl_live *live, float *left, float *right, int32_t frames);
+/* For finite clips, input_remaining = clip_frames - current_input_frame.
+ * Continue counting into negative values while draining the latency.
+ * Each insert discards its own tail at the compensated clip boundary. */
+int32_t ebl_live_process_finite(ebl_live *live, float *left, float *right,
+                                int32_t frames, int32_t input_remaining);
+int32_t ebl_live_latency(const ebl_live *live);
+/* Change compatible controls at block boundaries, retaining delay lines.
+ * A zero return leaves the active program unchanged. Prepare a replacement
+ * off the audio thread when changing topology or latency. */
+int32_t ebl_live_update(ebl_live *live, const double *stages, int32_t count,
+                        const ebl_settings *master, double resolved_gain_db);
+void ebl_live_reset(ebl_live *live);
 
 ebl_audio *ebl_audio_resample(const ebl_audio *a, double sample_rate);
 /* Same conversion, with optional monotone progress during filter setup and
@@ -182,12 +217,51 @@ int32_t ebl_player_try_set_source(ebl_player *p, const ebl_audio *a);
 void ebl_player_set_source(ebl_player *p, const ebl_audio *a);
 /* One audio thread only. Never allocates, locks or blocks. */
 void ebl_player_render(ebl_player *p, float *left, float *right, int32_t frames);
+/* Control thread. Live seeks and restarts prime compensated inserts here.
+ * Callbacks during the handoff or extended warmup return silence without
+ * advancing past the requested frame. */
 void ebl_player_set_playing(ebl_player *p, int32_t playing);
 void ebl_player_seek(ebl_player *p, double seconds);
 void ebl_player_set_original(ebl_player *p, int32_t listen_original);
 void ebl_player_set_loop(ebl_player *p, int32_t loop);
 void ebl_player_set_level_match(ebl_player *p, int32_t on);
 void ebl_player_meters(ebl_player *p, ebl_meters *out);
+/* Control thread. Publish a live program for this player's current dry
+ * source. The live master takes priority over background renders. Calls to
+ * master_from still supply statistics, level matching and waveform data.
+ * Returns 1 on success. A rejected program leaves the previous one intact.
+ * Source replacement or clear_live returns to rendered playback. */
+int32_t ebl_player_set_live(ebl_player *p, const double *stages, int32_t count,
+                            const ebl_settings *master, double resolved_gain_db);
+#define EBL_MAX_LAYERS 8
+/* Immutable project-rate stereo clip and editable insert chain. Offset is
+ * nonnegative in project frames. Gain is linear [0,16]. Pan is stereo
+ * balance [-1,1], center preserves both channels. Mute wins over solo.
+ * Use a stable nonzero unique id, or 0 for index-based identity. */
+typedef struct {
+  const ebl_audio *audio;
+  int64_t offset_frames;
+  double gain;
+  double pan;
+  int32_t mute;
+  int32_t solo;
+  const double *stages;
+  int32_t count;
+  uint64_t id;
+} ebl_layer;
+/* Control thread. Publish 1…8 layers that fit the current timeline.
+ * Retains the audio, copies settings, accepts at most 20 inserts per
+ * layer and 20 on the summed master. Original plays the layer mix with
+ * layer inserts, before any master processing. Returns 0 on failure. */
+int32_t ebl_player_set_layers(ebl_player *p, const ebl_layer *layers, int32_t layer_count,
+                              const double *master_stages, int32_t master_count,
+                              const ebl_settings *master, double resolved_gain_db);
+/* Same sum as the layered player's Original feed. No normalization,
+ * master FX or profile. The caller owns the resulting audio. */
+ebl_audio *ebl_mix_layers(const ebl_layer *layers, int32_t layer_count, double sample_rate,
+                          int64_t frames, ebl_progress_fn progress, void *context);
+void ebl_player_clear_live(ebl_player *p);
+int32_t ebl_player_live_latency(const ebl_player *p);
 /* Call on the control thread before ebl_player_master. Supersedes older jobs. */
 uint64_t ebl_player_request(ebl_player *p);
 /* Background thread. Renders `s` and publishes it for playback.
@@ -201,6 +275,11 @@ int32_t ebl_player_master(ebl_player *p, const ebl_settings *s, uint64_t request
 int32_t ebl_player_master_from(ebl_player *p, const ebl_audio *input, const ebl_settings *s,
                               uint64_t request, ebl_stats *stats_out, int32_t buckets,
                               float *mins, float *maxs);
+/* Like master_from, with a separate pre-master mix for level matching.
+ * Both inputs must have the retained source's rate and duration. */
+int32_t ebl_player_master_with_mix(ebl_player *p, const ebl_audio *input, const ebl_audio *mix,
+                                  const ebl_settings *s, uint64_t request, ebl_stats *stats_out,
+                                  int32_t buckets, float *mins, float *maxs);
 
 #ifdef __cplusplus
 }

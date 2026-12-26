@@ -8,6 +8,7 @@ struct BandLabImportSheet: View {
 
     let studio: Studio
     let source: Source
+    var destination: FXBus? = nil
     let onApply: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var input = ""
@@ -31,6 +32,13 @@ struct BandLabImportSheet: View {
         if let failure { return failure }
         guard let converted else {
             return bpm == nil ? "Use a tempo from 20 to 300 BPM." : nil
+        }
+        if let destination {
+            guard let rows = converted.controls.fx, !rows.isEmpty else {
+                return "This preset has no inserts. Use My presets to apply mastering settings."
+            }
+            let free = FXBus.capacity - studio.stages(on: destination).count
+            return rows.count > free ? "This preset needs \(rows.count) slots. Only \(free) are free." : nil
         }
         do {
             _ = try studio.presets.availableName(name, hasFX: converted.controls.fx != nil)
@@ -69,12 +77,18 @@ struct BandLabImportSheet: View {
                 if busy { ProgressView().controlSize(.small) }
                 Spacer(minLength: 0)
                 if let converted {
-                    Button("Save") { save(converted, apply: false) }
-                        .buttonStyle(ActionButton(compact: true))
-                        .disabled(issue != nil || busy || studio.locked)
-                        .keyboardShortcut(.defaultAction)
-                    Button("Save & apply") { save(converted, apply: true) }
-                        .disabled(issue != nil || busy || studio.locked)
+                    if let destination {
+                        Button("Add to \(destination.rawValue)") { save(converted, apply: true) }
+                            .disabled(issue != nil || busy || studio.locked)
+                            .keyboardShortcut(.defaultAction)
+                    } else {
+                        Button("Save") { save(converted, apply: false) }
+                            .buttonStyle(ActionButton(compact: true))
+                            .disabled(issue != nil || busy || studio.locked)
+                            .keyboardShortcut(.defaultAction)
+                        Button("Save & apply") { save(converted, apply: true) }
+                            .disabled(issue != nil || busy || studio.locked)
+                    }
                 } else {
                     Button(busy ? "Reading preset…" : "Review preset") { start() }
                         .disabled(busy || bpm == nil || (local == nil && input.isEmpty))
@@ -164,17 +178,21 @@ struct BandLabImportSheet: View {
     }
 
     @ViewBuilder private func review(_ preset: BandLabImport.Conversion) -> some View {
-        HStack {
-            Text("Preset name").eyebrow()
-            Spacer()
-            Text("\(name.trimmingCharacters(in: NamedPreset.whitespace).count) / \(NamedPreset.nameLimit)")
-                .readout().foregroundStyle(Ink.sub)
+        if destination != nil {
+            Text(preset.name).font(.headline)
+        } else {
+            HStack {
+                Text("Preset name").eyebrow()
+                Spacer()
+                Text("\(name.trimmingCharacters(in: NamedPreset.whitespace).count) / \(NamedPreset.nameLimit)")
+                    .readout().foregroundStyle(Ink.sub)
+            }
+            TextField("Preset name", text: $name).textFieldStyle(.plain)
+                .focused($focused, equals: .name)
+                .padding(11).background(Ink.well, in: RoundedRectangle(cornerRadius: 9))
+                .onChange(of: name) { failure = nil }
+                .onSubmit { save(preset, apply: false) }
         }
-        TextField("Preset name", text: $name).textFieldStyle(.plain)
-            .focused($focused, equals: .name)
-            .padding(11).background(Ink.well, in: RoundedRectangle(cornerRadius: 9))
-            .onChange(of: name) { failure = nil }
-            .onSubmit { save(preset, apply: false) }
         errorLabel
         VStack(alignment: .leading, spacing: 7) {
             Text(preset.controls.presetSummary).font(.headline)
@@ -188,7 +206,11 @@ struct BandLabImportSheet: View {
             Label(preset.notes[index], systemImage: skipped ? "exclamationmark.triangle" : "info.circle")
                 .font(.callout).foregroundStyle(skipped ? Ink.fire : Ink.sub)
         }
-        Text("Save keeps your current settings. Save & apply loads the new preset in this window.").font(.callout)
+        if let destination {
+            Text("Adds these effects to the end of the \(destination.rawValue) rack. Your mastering settings and saved presets stay unchanged.").font(.callout)
+        } else {
+            Text("Save keeps your current settings. Save & apply loads the new preset in this window.").font(.callout)
+        }
     }
 
     private func start() {
@@ -201,7 +223,11 @@ struct BandLabImportSheet: View {
     private func save(_ preset: BandLabImport.Conversion, apply: Bool) {
         guard issue == nil, !busy, !studio.locked else { return }
         do {
-            try studio.importPreset(name: name, settings: preset.controls, apply: apply)
+            if let destination {
+                try studio.edit(.append(preset.controls.fx ?? []), on: destination)
+            } else {
+                try studio.importPreset(name: name, settings: preset.controls, apply: apply)
+            }
             if apply { onApply() }
             dismiss()
         } catch { failure = error.localizedDescription }

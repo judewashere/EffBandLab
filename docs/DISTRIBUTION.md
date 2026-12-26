@@ -2,6 +2,12 @@
 
 The [web studio](https://effbandlab.nuttypitch64.chatgpt.site) is publicly available over HTTPS without an account. Use Safari’s **Share → Add to Home Screen** on iPhone or **File → Add to Dock** on Mac. The packaged native builds are local. They have no Developer ID or App Store distribution signature. The provisional bundle identifier is `com.effbandlab.studio`. For a signed release, choose an identifier controlled by the developer and set the team in Xcode.
 
+## Preserve work during an update
+
+Use **Backups → Download backup** in the browser or **Save project backup** in an Apple app before moving the site, changing its domain, clearing storage or replacing a build. Keep the resulting `.eblproj` outside the deployment directory. Open it in the new studio and check the layers before removing the earlier copy. See [saving and recovering a project](PROJECTS.md) for mobile steps and the contents of a backup.
+
+The PWA caches static resources and keeps up to two local saves per project when the user chooses to save or enables autosave. A different browser, installed app or origin can have a separate database. Apple apps keep the two latest manual snapshots across projects in their own container. Neither mechanism uploads a session to the site. Publish only the packaged static assets.
+
 ## Available packages
 
 | File under `dist/` | Use |

@@ -12,7 +12,7 @@ for tool in xcrun python3 node ffmpeg ffprobe; do
         exit 1
     fi
 done
-if ! (cd Web/tests && node -e 'require.resolve("jsdom")' 2>/dev/null); then
+if ! (cd Web/tests && node -e 'require.resolve("jsdom"); require.resolve("fake-indexeddb")' 2>/dev/null); then
     echo 'Install the test dependencies with npm ci --prefix Web/tests --ignore-scripts.' >&2
     exit 1
 fi
@@ -22,7 +22,11 @@ export EBL_CODEC_FIXTURES="$work/fixtures"
 export EBL_SNAPSHOT_DIR="$work/previews"
 python3 scripts/build-web.py
 python3 Tests/codecs/generate-fixtures.py "$EBL_CODEC_FIXTURES"
-xcrun swift test -c release -j 2 --scratch-path "$work/swift" --filter 'Compressed(Audio|Workflow)Tests|Preset(Transfer)?Tests|VocalDemoTests|BandLabImportTests|RecordingTests|MicrophoneDeviceTests' "$@"
+# Start with a web project, pass it through Swift, then open Apple's own
+# fixture in the web reader and in the complete studio below.
+export EBL_PORTABLE_FIXTURES="$work/projects"
+node Web/tests/project.mjs
+xcrun swift test -c release -j 2 --scratch-path "$work/swift" "$@"
 python3 Tests/codecs/generate-fixtures.py "$EBL_CODEC_FIXTURES" --verify-exports
 python3 Tests/codecs/package-examples.py "$EBL_CODEC_FIXTURES"
 python3 Tests/codecs/package-examples.py "$EBL_CODEC_FIXTURES" --vocal
@@ -39,6 +43,11 @@ node Web/tests/bandlab.mjs
 node Web/tests/recorder.mjs
 node Web/tests/microphones.mjs
 node Web/tests/layers.mjs
+node Web/tests/live.mjs
+node Web/tests/live-resample.mjs
+node Web/tests/sampler.mjs
+node Web/tests/project.mjs
+node Web/tests/recovery.mjs
 node Web/tests/studio.mjs
 node Web/tests/cache.mjs
 echo 'Completed the native, CLI, web and sample-file codec checks.'

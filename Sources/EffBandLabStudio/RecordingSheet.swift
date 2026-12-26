@@ -220,13 +220,15 @@ struct RecordingSheet: View {
                 Text("New track").tag(false)
                 Text("Overdub").tag(true)
             }.pickerStyle(.segmented).labelsHidden()
-            Text(session.overdub ? "Layer your take over the current track. You can undo the last take."
-                 : "Replace the current track and clear its reference. You can undo the last take.")
+            Text(session.overdub ? (studio.arrangement.full
+                                      ? "This mix already has eight layers. Remove one before overdubbing."
+                                      : "Add the microphone take as a separate layer with its own level and effects.")
+                 : "Replace all audio layers and clear the reference. You can undo this take.")
                 .font(.system(size: 13)).foregroundStyle(Ink.sub)
                 .fixedSize(horizontal: false, vertical: true)
             if session.phase == .ready {
-                Toggle(studio.original ? "Play along with original" : "Play along with current mix", isOn: $session.playAlong)
-                    .toggleStyle(.switch).font(.system(size: 14, weight: .medium))
+                Toggle(studio.original ? "Play along with \(studio.comparison.lowercased())" : "Play along with master", isOn: $session.playAlong)
+                    .toggleStyle(.switch).font(.system(size: 14, weight: .medium)).disabled(!studio.liveReady)
                 if session.playAlong {
                     message("Use headphones to keep the backing out of the microphone.", icon: "headphones", color: Ink.cool)
                 }
@@ -278,6 +280,7 @@ struct RecordingSheet: View {
                     .accessibilityIdentifier("record.preview")
                 Button("Use take") { session.use(in: studio) }
                     .buttonStyle(ActionButton(primary: true, compact: true)).fixedSize(horizontal: true, vertical: false)
+                    .disabled(session.overdub && studio.arrangement.full)
                     .accessibilityIdentifier("record.use")
             }
         case .finding, .authorizing, .finishing, .applying:

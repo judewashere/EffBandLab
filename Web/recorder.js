@@ -135,7 +135,7 @@ function microphonePicker(recorder, dialog, start) {
   };
 }
 
-export function bindRecorder({engine, preview, mixer, frameLimit, keep}) {
+export function bindRecorder({engine, preview, mixer, frameLimit, keep, commitLive}) {
   const dialog = $('capture'), start = $('recordStart'), stop = $('recordStop');
   const time = $('recordTime'), level = $('micLevel').firstElementChild;
   const status = $('micStatus'), add = $('keepTake'), listen = $('hearTake');
@@ -225,8 +225,10 @@ export function bindRecorder({engine, preview, mixer, frameLimit, keep}) {
       if (ticket === request && dialog.open) render('ready', explain(error, !!inputs.id));
     }
   }
-  function open() {
+  async function open() {
     if (saving || document.querySelector('dialog[open]')) return;
+    const pending = commitLive?.();
+    if (pending && !await pending) return;
     preview.pause();
     choose.options[1].textContent = 'Playhead · ' + stamp(preview.time, true);
     choose.value = preview.time > .05 && mixer.count ? 'now' : '0';

@@ -97,7 +97,13 @@ def check_web():
             'Unexpected web app launch settings')
     require(all(icon['src'].removeprefix('./') in files for icon in manifest['icons']),
             'Missing installable web app icon')
-    for control in ['recordHome', 'recordPlayer', 'recordLayer', 'micSource', 'findMics', 'recordStart', 'recordStop', 'keepTake']:
+    controls = [
+        'recordHome', 'recordPlayer', 'recordLayer', 'micSource', 'findMics',
+        'recordStart', 'recordStop', 'keepTake', 'routeTrack', 'routeMaster',
+        'addEffect', 'editInserts', 'showSampler', 'sampleRecord', 'sampleMonitor',
+        'addKeys', 'backups', 'saveHere', 'backupAuto', 'downloadBackup', 'openBackup',
+    ]
+    for control in controls:
         require(files['index.html'].count(f'id="{control}"'.encode()) == 1, f'Missing control {control}')
     for name in web['FILES']:
         data = (ROOT / 'Web' / name).read_bytes()

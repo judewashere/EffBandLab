@@ -64,31 +64,49 @@ actor StudioWorker {
 
     func reference(_ url: URL) throws -> Reference {
         try Task.checkCancellation()
-        let audio = try StereoPCM.read(url).audio
-        return Reference(title: url.deletingPathExtension().lastPathComponent, audio: audio)
+        let (audio, channels) = try StereoPCM.read(url)
+        return Reference(title: url.deletingPathExtension().lastPathComponent, audio: audio, channels: channels)
     }
 
-    func master(_ track: Track, reference: Reference?, controls: Controls, request: UInt64) throws -> Mix {
+    private func processed(_ track: Track, route: FXRoute) throws -> EffectInput? {
         try Task.checkCancellation()
-        guard controls.validForPreset else { throw StudioError("Check the mastering controls and effects.") }
-        let active = controls.activeFX
-        let effects: EffectInput?
-        if active.isEmpty {
-            effects = nil
-        } else if let previousEffects, previousEffects.source === track.audio, previousEffects.stages == active {
-            effects = previousEffects
-        } else {
-            effects = try EffectInput(source: track.audio, stages: active)
-            previousEffects = effects
+        guard !route.layers.isEmpty || !route.track.isEmpty || !route.master.isEmpty else { return nil }
+        if let previousEffects, previousEffects.source === track.audio, previousEffects.route == route {
+            return previousEffects
         }
+        let effects = try EffectInput(source: track.audio, route: route)
+        previousEffects = effects
+        return effects
+    }
+
+    /// Whole-file analysis is separate from the live playback program.
+    func master(_ track: Track, reference: Reference?, controls: Controls, inserts: [FXStage] = [],
+                layers: [StudioLayer] = [], request: UInt64, allowPausedMatch: Bool = false) throws -> Mix {
+        let route = try FXRoute(inserts: inserts, controls: controls, layers: layers)
+        let effects = try processed(track, route: route)
         try Task.checkCancellation()
-        var settings = controls.settings
+        var settings = controls.resolved(for: track)
+        var paused: String?
         if let reference, controls.matchAmount > 0 {
             let input = effects?.audio ?? track.audio
-            settings = try input.matched(to: reference.audio, amount: controls.matchAmount / 100, base: settings)
+            do {
+                settings = try input.matched(to: reference.audio, amount: controls.matchAmount / 100, base: settings)
+            } catch let reason as StudioError where allowPausedMatch {
+                // A valid backup or a muted mix can have no measurable audio.
+                // Retain both the track and amount. Retry after the next edit.
+                switch reason.localizedDescription {
+                case "Both tracks need at least three seconds of audio.",
+                     "One of the tracks is silent or nearly silent.",
+                     "Both tracks need measurable audio in the matching bands.":
+                    paused = reason.localizedDescription
+                default: throw reason
+                }
+            }
         }
         try Task.checkCancellation()
-        return try track.player.master(settings, request: request, effects: effects)
+        var result = try track.player.master(settings, request: request, effects: effects)
+        result.pausedMatch = paused
+        return result
     }
 
     func stage(_ track: Track, mix: Mix, format: ExportFormat, rate: Double?,
@@ -98,7 +116,12 @@ actor StudioWorker {
         let renderShare = format.codec != nil ? 0.65 : 0.90
         let target = rate.flatMap { format.supports(rate: $0) ? $0 : nil } ??
             format.recommendedRate(source: track.rate, frames: track.audio.frames)
-        let input = mix.effects?.audio ?? track.audio
+        let input: StereoPCM
+        if let pending = mix.unmeasured {
+            input = try processed(track, route: pending)?.audio ?? track.audio
+        } else {
+            input = mix.effects?.audio ?? track.audio
+        }
         let out = try input.rendered(mix.settings, rate: target) { fraction in progress(fraction * renderShare) }
         try Task.checkCancellation()
         let encoding: @Sendable (Double) -> Void = { progress(renderShare + $0 * (1 - renderShare)) }

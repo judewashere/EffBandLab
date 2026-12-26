@@ -26,6 +26,7 @@
     <symbol id="i-add" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
     <symbol id="i-undo" viewBox="0 0 24 24"><path d="m7 4-5 5 5 5M3 9h12a6 6 0 1 1 0 12h-3"/></symbol>
     <symbol id="i-layers" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+    <symbol id="i-keys" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M9 4v16m6-16v16"/><path stroke-width="3.7" d="M8.9 5v7m6.2-7v7"/></symbol>
     <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M3 6h7m4 0h7M3 12h12m4 0h2M3 18h2m4 0h12"/><circle cx="12" cy="6" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="7" cy="18" r="2"/></symbol>
     <symbol id="i-fx" viewBox="0 0 24 24"><path d="M2 12h3l3-8 4 16 4-15 3 7h3"/></symbol>
     <symbol id="i-link" viewBox="0 0 24 24"><path d="M9 15l6-6m-7 2L5 14a4 4 0 1 0 5 6l3-3m3-4 3-3a4 4 0 1 0-5-6l-3 3"/></symbol>
@@ -37,6 +38,7 @@
     <symbol id="i-start" viewBox="0 0 24 24"><path class="solid" d="M4 5h3v14H4zm3 7L20 4v16z"/></symbol>
     <symbol id="i-loop" viewBox="0 0 24 24"><path d="M3 11V9a3 3 0 0 1 3-3h13m-3-3 3 3-3 3m5 4v2a3 3 0 0 1-3 3H5m3 3-3-3 3-3"/></symbol>
     <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 2v9M7 5a9 9 0 1 0 10 0"/></symbol>
+    <symbol id="i-backup" viewBox="0 0 24 24"><path d="M3 8V3m0 5h5M3.6 8a9 9 0 1 1-.4 7M12 7v5l3 2"/></symbol>
     <symbol id="i-match" viewBox="0 0 24 24"><path d="M2 10v4m4-7v10m4-14v18m4-15v6m4-4v2m4 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m6 12 4 4 8-9"/></symbol>
@@ -53,6 +55,9 @@
       </div>
       <span class="workspace">Studio</span>
       <div class="spacer"></div>
+      <button type="button" id="backups" title="Project backups" aria-label="Project backups" aria-haspopup="dialog" aria-controls="backupDialog" disabled>
+        <svg aria-hidden="true"><use href="#i-backup"/></svg><span id="backupLabel">Backups</span>
+      </button>
       <button type="button" id="presets" title="My presets" aria-label="My presets" aria-haspopup="dialog" aria-controls="presetDialog" disabled>
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4z"/></svg><span>My presets</span>
       </button>
@@ -85,6 +90,7 @@
                   <button type="button" class="plain" id="vocal" title="Load 24 seconds of spoken word and stereo surf" disabled><svg aria-hidden="true"><use href="#i-mic"/></svg>Try vocal demo</button>
                   <button type="button" class="plain" id="demo" title="Load 12 seconds of filtered stereo noise" disabled>Test signal</button>
                 </div>
+                <button type="button" id="backupHome" class="plain" disabled><svg aria-hidden="true"><use href="#i-backup"/></svg><span>Open a project backup</span></button>
               </div>
               <svg class="fringe" viewBox="0 0 270 240" preserveAspectRatio="none" aria-hidden="true"><use href="#noise"/></svg>
             </div>
@@ -100,6 +106,7 @@
                     <option value="signal">Stereo test signal</option>
                   </select>
                 </div>
+                <span id="liveMode" hidden></span>
                 <div class="levels" aria-label="Stereo peak levels">
                   <div>L<span><i id="left"></i></span></div>
                   <div>R<span><i id="right"></i></span></div>
@@ -141,6 +148,7 @@
             <div>Range<strong><span id="lra">—</span> LU</strong></div>
             <div>RMS<strong><span id="rms">—</span> dB</strong></div>
             <div>Live peak<strong><span id="live">—</span> dBFS</strong></div>
+            <p id="measureNote" hidden>Pause to update full-track measurements.</p>
           </div>
 
           <div role="group" class="tools" aria-label="Studio controls" id="tools">
@@ -153,6 +161,9 @@
             <button type="button" id="showFx" aria-controls="fx" aria-pressed="false">
               <svg aria-hidden="true"><use href="#i-fx"/></svg>FX
             </button>
+            <button type="button" id="showSampler" aria-controls="sampler" aria-haspopup="dialog" disabled>
+              <svg aria-hidden="true"><use href="#i-keys"/></svg>Sampler
+            </button>
             <button type="button" id="showMatch" aria-controls="match" aria-pressed="false">
               <svg aria-hidden="true"><use href="#i-match"/></svg>Match
             </button>
@@ -161,6 +172,7 @@
             <div class="row">
               <span class="groupLabel" id="layersTitle">Layers</span>
               <button type="button" id="undoLayer" class="plain" title="Undo the last layer edit" aria-label="Undo last layer edit" disabled><svg aria-hidden="true"><use href="#i-undo"/></svg><span>Undo</span></button>
+              <button type="button" id="redoLayer" class="plain" title="Redo the last layer edit" aria-label="Redo last layer edit" hidden disabled><svg aria-hidden="true"><use href="#i-undo"/></svg><span>Redo</span></button>
               <button type="button" id="recordLayer" title="Record a vocal layer" aria-haspopup="dialog" disabled><span aria-hidden="true"></span>Record</button>
               <button type="button" id="addLayer" disabled><svg aria-hidden="true"><use href="#i-add"/></svg>Add layer</button>
             </div>
@@ -169,9 +181,13 @@
             <p id="silentMix" role="status" hidden>All layers are silent. Check mute and solo.</p>
             <div id="layerEditor" hidden>
               <div class="layerFaders">
-                <label class="fader">Volume<output for="layerVolume"></output><input id="layerVolume" type="range" min="-48" max="12" step="0.5" value="0"></label>
+                <label class="fader">Volume<output for="layerVolume"></output><input id="layerVolume" type="range" min="-60" max="12" step="0.5" value="0"></label>
                 <label class="fader">Pan<output for="layerPan"></output><input id="layerPan" type="range" min="-100" max="100" step="1" value="0"></label>
                 <label class="effectPicker">Layer FX<select id="layerFx" aria-label="Layer FX"></select></label>
+              </div>
+              <div class="insertActions">
+                <button type="button" id="editInserts" aria-controls="fx">Edit inserts</button>
+                <button type="button" id="editSample" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-keys"/></svg>Open sampler</button>
               </div>
               <details id="timing">
                 <summary>Name, timing &amp; trim</summary>
@@ -197,12 +213,27 @@
           </div>
 
           <div role="group" class="panel deck" id="fx" aria-labelledby="fxTitle" hidden>
+            <div class="fxRouting">
+              <div class="segment" role="group" aria-label="FX destination">
+                <button type="button" id="routeTrack" aria-pressed="false" disabled>Track</button>
+                <button type="button" id="routeMaster" aria-pressed="true">Master</button>
+              </div>
+              <label class="effectPicker" id="fxTargetBox" hidden>
+                <span class="srOnly">Insert track</span>
+                <select id="fxTarget" aria-label="Insert track"></select>
+              </label>
+              <button type="button" class="plain" id="bypassRack" aria-pressed="false" hidden>Bypass all</button>
+            </div>
+            <div id="signalPath" aria-label="Signal path">
+              <span id="trackStep">Inserts</span> <span aria-hidden="true">→</span> Level &amp; pan <span aria-hidden="true">→</span>
+              <span id="masterStep">Master FX</span> <span aria-hidden="true">→</span> Profile
+            </div>
             <div class="row">
               <span class="groupLabel" id="fxTitle">Master FX</span>
               <button type="button" id="clearFx" class="plain" hidden>Clear FX</button>
               <button type="button" id="importBand" disabled><svg aria-hidden="true"><use href="#i-link"/></svg>Import from BandLab</button>
             </div>
-            <p id="fxIntro">Apply effects to the whole mix here. For just one track, choose a saved preset under Layers.</p>
+            <p id="fxIntro">Add effects to the full mix. Switch to Track for a single layer.</p>
             <div id="fxList" role="group" aria-label="Effect order"></div>
             <div class="rackActions">
               <label class="effectPicker"><span class="srOnly">Add an effect</span><select id="addEffect" disabled>
@@ -262,7 +293,7 @@
           </div>
 
           <div role="group" id="match" class="panel reference deck" hidden aria-label="Reference matching">
-            <div class="refName"><svg><use href="#i-match"/></svg><div><strong id="refName">Reference</strong><p>Match tone, width and loudness to a second track.</p></div></div>
+            <div class="refName"><svg><use href="#i-match"/></svg><div><strong id="refName">Reference</strong><p id="referenceHint">Match tone, width and loudness to a second track.</p></div></div>
             <label class="fader" id="amountControl" hidden>Amount<output for="amount"></output><input type="range" id="amount" min="0" max="100" step="1" value="70"></label>
             <div class="refActions">
               <button type="button" id="remove" class="plain" aria-label="Remove reference" title="Remove reference" hidden><svg><use href="#i-close"/></svg></button>
@@ -274,7 +305,8 @@
     </section>
   </main>
   <input type="file" id="layerFiles" multiple accept="audio/*,.wav,.wave,.aif,.aiff,.flac,.m4a,.mp3" hidden>
-  <input type="file" id="file" multiple accept="audio/*,.wav,.wave,.aif,.aiff,.flac,.m4a,.mp3" hidden>
+  <input type="file" id="samplerFile" accept="audio/*,.wav,.wave,.aif,.aiff,.flac,.m4a,.mp3" hidden>
+  <input type="file" id="file" multiple accept="audio/*,.wav,.wave,.aif,.aiff,.flac,.m4a,.mp3,.eblproj" hidden>
   <input type="file" id="reference" accept="audio/*,.wav,.wave,.aif,.aiff,.flac,.m4a,.mp3" hidden>
   <dialog id="capture" aria-labelledby="captureTitle">
     <h1 id="captureTitle">Record audio</h1>
@@ -310,6 +342,208 @@
       <button type="button" id="recordStart" class="recordAction"><span aria-hidden="true"></span>Start recording</button>
       <button type="button" id="recordStop" class="recordAction" hidden><span aria-hidden="true"></span>Stop</button>
       <button type="button" id="keepTake" class="primary" hidden>Add layer</button>
+    </div>
+  </dialog>
+  <dialog id="sampler" aria-labelledby="sampleTitle">
+    <div class="samplerHeader">
+      <h1 id="sampleTitle" tabindex="-1" autofocus><svg aria-hidden="true"><use href="#i-keys"/></svg>Sampler</h1>
+      <select id="sampleSource" aria-label="Sample source layer" dir="auto"></select>
+      <span id="sampleFormat"></span>
+      <button type="button" id="sampleClose" class="plain" aria-label="Close sampler"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="samplerBody">
+      <div class="sampleToolbar">
+        <button type="button" id="sampleListen" class="primary" title="Listen to the dry selection (Space)">
+          <svg aria-hidden="true"><use href="#i-play"/></svg><span>Listen</span>
+        </button>
+        <output id="sampleDuration" aria-label="Selection duration"></output>
+        <div class="waveZoom" role="group" aria-label="Waveform zoom">
+          <button type="button" id="sampleZoomOut" aria-label="Zoom out">−</button>
+          <button type="button" id="sampleZoomIn" aria-label="Zoom in">+</button>
+          <button type="button" id="sampleFit" title="Zoom to selection">Fit</button>
+          <button type="button" id="sampleFull" title="Show the full sample">Full</button>
+        </div>
+      </div>
+      <div class="sampleDisplay">
+        <canvas id="sampleWave" role="img" aria-label="Sample waveform. Drag to select a region or enter exact frame positions below."></canvas>
+        <div id="sampleCursor" hidden></div>
+      </div>
+      <input type="range" id="samplePan" min="0" max="0" value="0" step="1" aria-label="Scroll through the waveform" hidden>
+      <div class="sampleTabs">
+        <div class="segment" role="group" aria-label="Sampler controls">
+          <button type="button" id="editTab" aria-pressed="true" aria-controls="sampleEditor">Edit</button>
+          <button type="button" id="instrumentTab" aria-pressed="false" aria-controls="sampleInstrument">Instrument</button>
+        </div>
+        <div id="sampleHistory">
+          <button type="button" class="plain" id="sampleUndo" aria-label="Undo sample edit"><svg aria-hidden="true"><use href="#i-undo"/></svg><span>Undo</span></button>
+          <button type="button" class="plain" id="sampleRedo" aria-label="Redo sample edit"><svg aria-hidden="true"><use href="#i-undo"/></svg><span>Redo</span></button>
+        </div>
+        <label class="samplerCheck" id="sampleLoopControl" hidden><input type="checkbox" id="sampleLoop">Loop keys</label>
+      </div>
+      <div id="sampleEditor">
+        <div class="selectionBar">
+          <label for="sampleIn">In <span>· frame</span><small id="sampleStartTime"></small></label>
+          <div class="frameInput">
+            <button type="button" data-shift="-1" data-edge="in" aria-label="Move in point back one frame">−</button>
+            <input id="sampleIn" type="number" min="0" step="1" inputmode="numeric" aria-label="In frame">
+            <button type="button" data-shift="1" data-edge="in" aria-label="Move in point forward one frame">+</button>
+          </div>
+          <label for="sampleOut">Out <span>· frame</span><small id="sampleEndTime"></small></label>
+          <div class="frameInput">
+            <button type="button" data-shift="-1" data-edge="out" aria-label="Move out point back one frame">−</button>
+            <input id="sampleOut" type="number" min="1" step="1" inputmode="numeric" aria-label="Exclusive out frame">
+            <button type="button" data-shift="1" data-edge="out" aria-label="Move out point forward one frame">+</button>
+          </div>
+          <button type="button" id="sampleAll">Select all</button>
+          <button type="button" id="sampleSnap" title="Snap both boundaries to nearby zero crossings">Snap to zero</button>
+        </div>
+        <div class="sampleEdits" role="group" aria-label="Selection edits">
+          <button type="button" data-edit="crop" title="Keep only the selected frames">Crop</button>
+          <button type="button" data-edit="cut">Cut</button>
+          <button type="button" data-edit="copy">Copy</button>
+          <button type="button" data-edit="paste" title="Replace the selection with copied audio">Paste</button>
+          <button type="button" data-edit="insert" title="Insert copied audio after the selection">Insert</button>
+          <button type="button" data-edit="delete">Delete</button>
+          <button type="button" data-edit="reverse">Reverse</button>
+          <button type="button" data-edit="fadeIn">Fade in</button>
+          <button type="button" data-edit="fadeOut">Fade out</button>
+        </div>
+        <div class="sampleProcess">
+          <select id="sampleAction" aria-label="Selection processing">
+            <option value="normalize">Normalize</option><option value="gain">Gain</option>
+            <option value="crossfade">Loop crossfade</option><option value="dc">Remove DC</option>
+            <option value="silence">Silence</option>
+          </select>
+          <label id="sampleValueBox"><input id="sampleValue" type="number" min="-60" max="0" step=".1" value="-1" aria-label="Processing amount"><span id="sampleUnit">dB</span></label>
+          <button type="button" id="sampleProcess">Apply</button>
+          <span id="sampleFrames"></span>
+        </div>
+      </div>
+      <div id="sampleInstrument" hidden>
+        <div class="instrumentControls">
+          <label>Root note<select id="sampleRoot"></select></label>
+          <label>Tune <small>ct</small><input type="number" id="sampleTune" min="-2400" max="2400" step="1" value="0"></label>
+          <label>Volume <small>dB</small><input type="number" id="sampleLevel" min="-60" max="24" step=".5" value="-9"></label>
+          <label>Loop fade <small>ms</small><input type="number" id="sampleFade" min="0" max="500" step=".1" value="5"></label>
+        </div>
+        <div class="envelopeSection">
+          <svg id="sampleEnvelope" viewBox="0 0 180 60" preserveAspectRatio="none" role="img" aria-label="Amplitude envelope">
+            <path id="sampleShape"></path>
+          </svg>
+          <div class="instrumentControls">
+            <label>Attack <small>ms</small><input type="number" id="sampleAttack" min="0" max="30000" step=".1" value="5"></label>
+            <label>Decay <small>ms</small><input type="number" id="sampleDecay" min="0" max="30000" step=".1" value="80"></label>
+            <label>Sustain <small>%</small><input type="number" id="sampleSustain" min="0" max="100" step="1" value="100"></label>
+            <label>Release <small>ms</small><input type="number" id="sampleRelease" min="0" max="30000" step=".1" value="120"></label>
+          </div>
+        </div>
+        <div class="sampleProcess">
+          <label for="samplePitch">Transpose slice to</label>
+          <select id="samplePitch" aria-label="New pitch for the selected slice"></select>
+          <button type="button" id="addPitched">Add pitched layer</button>
+        </div>
+        <div class="monitorControls">
+          <label for="sampleMonitor">Monitor</label>
+          <select id="sampleMonitor" aria-label="Keyboard monitoring">
+            <option value="dry">Dry</option>
+            <option value="master">Master</option>
+            <option value="track">Track + master</option>
+          </select>
+          <label id="mobileVelocity">Velocity
+            <input type="range" id="sampleTouchVelocity" min="1" max="127" value="104" aria-label="Key velocity">
+          </label>
+          <span id="monitorDescription">Listen always plays the dry selection.</span>
+        </div>
+      </div>
+    </div>
+    <div class="samplePerformance">
+      <div class="pianoControls">
+        <div class="octaveControls" role="group" aria-label="Keyboard octave">
+          <button type="button" id="octaveDown" aria-label="Lower keyboard one octave">−</button>
+          <span id="sampleOctave"></span>
+          <button type="button" id="octaveUp" aria-label="Raise keyboard one octave">+</button>
+        </div>
+        <label for="sampleVelocity">Velocity</label>
+        <input type="range" id="sampleVelocity" aria-label="Key velocity" min="1" max="127" value="104">
+        <button type="button" id="samplePanic" class="plain" title="Stop every sampler voice">All off</button>
+        <output id="sampleVoices" aria-label="Voices sounding"></output>
+        <button type="button" id="sampleRecord" class="recordAction"><span aria-hidden="true"></span>Record keys</button>
+        <button type="button" id="sampleStop" class="recordAction" hidden><span aria-hidden="true"></span>Stop</button>
+      </div>
+      <div id="sampleKeys" role="group" aria-label="Play sample notes with touch, mouse or letter keys"></div>
+      <div id="performanceBar" hidden>
+        <span id="performanceInfo"></span>
+        <button type="button" id="hearKeys">Listen</button>
+        <button type="button" id="discardKeys" class="plain">Discard</button>
+        <button type="button" id="addKeys" class="primary">Add performance</button>
+      </div>
+    </div>
+    <div class="samplerFooter">
+      <div id="sampleStatus" role="status"></div>
+      <button type="button" id="cancelSampleRender" hidden>Cancel</button>
+      <button type="button" id="sampleReplace" title="Use the entire edited audio on the original layer">Replace layer</button>
+      <button type="button" id="sampleAdd" class="primary" title="Add only the selected frames as a new layer">Add slice</button>
+    </div>
+  </dialog>
+  <dialog id="backupDialog" aria-labelledby="backupTitle">
+    <header class="backupTop">
+      <h1 id="backupTitle" tabindex="-1" autofocus><svg aria-hidden="true"><use href="#i-backup"/></svg>Project backups</h1>
+      <button type="button" id="closeBackups" class="plain" aria-label="Close backups"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+    </header>
+    <section id="backupMain">
+      <div id="backupCurrent">
+        <div class="backupProjectName">
+          <strong id="backupName" dir="auto"></strong>
+          <button class="plain" type="button" id="editProjectName">Rename</button>
+        </div>
+        <form id="projectRename" hidden>
+          <input id="projectName" aria-label="Project name" maxlength="100" dir="auto" autocomplete="off" required>
+          <button type="submit" id="applyProjectName">Done</button>
+          <button class="plain" type="button" id="cancelProjectName">Cancel</button>
+        </form>
+        <span id="backupDetails"></span>
+      </div>
+      <p id="backupIncludes">Back up the full audio, including trimmed sections and any reference, with all layers and effects.</p>
+      <div class="backupFiles">
+        <button type="button" class="primary" id="downloadBackup"><svg aria-hidden="true"><use href="#i-share"/></svg>Download backup</button>
+        <button type="button" id="openBackup"><svg aria-hidden="true"><use href="#i-open"/></svg>Open backup</button>
+        <input type="file" id="backupFile" hidden>
+      </div>
+      <div id="backupReady" hidden>
+        <a id="backupLink"></a>
+        <span id="backupBytes"></span>
+        <button type="button" id="shareBackup" hidden>Save or share…</button>
+      </div>
+      <div class="backupDivider">
+        <h2>On this device</h2>
+        <button type="button" id="saveHere">Save here</button>
+      </div>
+      <label class="backupSwitch" id="autoBox">
+        <input type="checkbox" id="backupAuto" role="switch">Autosave until I close this project
+      </label>
+      <p id="backupPrivacy">This app keeps the last two saves for each project here. Clearing site data can erase them. Download a file for safekeeping.</p>
+      <p id="backupState" role="status"></p>
+      <div id="backupList"></div>
+    </section>
+    <section id="backupReview" hidden>
+      <h2 id="reviewTitle"></h2>
+      <strong id="reviewName" dir="auto"></strong>
+      <span id="reviewDetails"></span>
+      <p id="reviewWarning"></p>
+      <div class="backupFiles">
+        <button type="button" id="cancelReview">Cancel</button>
+        <button type="button" id="confirmReview" class="primary"></button>
+      </div>
+    </section>
+    <p id="backupProgress" role="status"></p>
+    <p id="backupError" role="alert" hidden></p>
+  </dialog>
+  <dialog id="sampleConfirm" aria-labelledby="sampleQuestion">
+    <h1 id="sampleQuestion">Discard sampler edits?</h1>
+    <p>Closing this sample will clear your edits and any keyboard take. Your mix will stay unchanged.</p>
+    <div class="actions">
+      <button type="button" id="sampleKeep">Keep editing</button>
+      <button type="button" id="sampleDiscard" class="primary">Discard</button>
     </div>
   </dialog>
   <dialog id="replaceMix" aria-labelledby="replaceTitle">

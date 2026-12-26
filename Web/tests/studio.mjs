@@ -1,6 +1,9 @@
 // Test the file actually shipped to users. A DOM emulates dialogs, the audio
 // output and downloads. The bundled processor, Blob worker and encoders are real.
+import 'fake-indexeddb/auto';
 import {mixerChecks} from './mixer-studio.mjs';
+import {backupChecks} from './backup-studio.mjs';
+import {productionChecks} from './production-studio.mjs';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -57,9 +60,13 @@ const downloads = [];
 window.HTMLAnchorElement.prototype.click = function () {
   downloads.push({name: this.download, blob: urls.get(this.href)});
 };
-for (const id of ['save', 'presetDialog', 'replaceMix', 'capture']) {
+for (const id of ['save', 'presetDialog', 'replaceMix', 'capture', 'sampler', 'sampleConfirm', 'backupDialog']) {
   $(id).showModal = () => { $(id).open = true; };
-  $(id).close = () => { $(id).open = false; $(id).dispatchEvent(new Event('close')); };
+  $(id).close = value => {
+    if (value !== undefined) $(id).returnValue = value;
+    $(id).open = false;
+    $(id).dispatchEvent(new Event('close'));
+  };
 }
 const realTimeout = globalThis.setTimeout;
 globalThis.setTimeout = (f, ms, ...args) => {
@@ -543,6 +550,10 @@ try {
   click('play');
   assert.deepEqual(failures,[]);
   console.log('Synthetic microphone take entered a live mix at the exact playhead and soloed with silent padding.');
+  await productionChecks({$, click, input, idle, until, save, context, downloads, storage});
+  await backupChecks({$,click,input,load,save,until,idle,downloads,storage});
+  assert.equal(micRequests,1,'The sampler or backup requested a microphone');
+  assert.deepEqual(failures,[]);
 } finally {
   for (const thread of threads) await thread.terminate();
   window.close();

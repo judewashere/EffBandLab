@@ -62,6 +62,12 @@ export function snapshotFx(fx) {
   return active;
 }
 
+export function controlValues(input, values = new Float64Array(keys.length + 9)) {
+  keys.forEach((k, i) => { values[i] = input?.[k] ?? defaults[k]; });
+  for (let i = 0; i < 9; ++i) values[keys.length + i] = input?.match_gains_db?.[i] ?? 0;
+  return values;
+}
+
 // In units of stereo float frames, include the sinc coefficient table for
 // steep downsampling ratios, e.g. a 384 kHz layer on an 8 kHz timeline.
 function resamplerSpace(from, to) {
@@ -134,9 +140,7 @@ export function createRuntime(module, onProgress = () => {}) {
     hasReference: !!dsp.hasReference(i)
   })));
   function parameters(input) {
-    const values = doubles(dsp.parameters(), keys.length + 9);
-    keys.forEach((k, i) => { values[i] = input?.[k] ?? defaults[k]; });
-    for (let i = 0; i < 9; ++i) values[keys.length + i] = input?.match_gains_db?.[i] ?? 0;
+    controlValues(input, doubles(dsp.parameters(), keys.length + 9));
   }
   function stats(ptr) {
     const data = doubles(ptr, meterKeys.length + 31);
@@ -160,7 +164,7 @@ export function createRuntime(module, onProgress = () => {}) {
     }
     return result;
   }
-  let frames = 0, sampleRate = 0, cached = [], dryGain = 0, wetGain = 0;
+  let frames = 0, sampleRate = 0, cached = [], headroom = false, dryGain = 0, wetGain = 0;
   const resident = () => frames * (cached.length ? 2 : 1);
   function allocate(slot, n, rate) {
     if (!dsp.prepare(slot, n, rate)) throw new Error('Unsupported audio length or rate.');
@@ -195,14 +199,18 @@ export function createRuntime(module, onProgress = () => {}) {
   function withSource(settings, scratchFrames, action) {
     const values = snapshotFx(settings?.fx).flatMap(item => item.values);
     checkMemory(frames * (values.length ? 2 : 1) + scratchFrames);
-    const changed = values.length !== cached.length || values.some((v, i) => v !== cached[i]);
+    const preserve = !!settings?.insertHeadroom;
+    const changed = values.length !== cached.length || (values.length && preserve !== headroom) ||
+      values.some((v, i) => v !== cached[i]);
     const share = changed && values.length ? .35 : 0;
     try {
       if (changed) {
         const count = writeFx(values);
         cached = [];
-        if (!withProgress(p => onProgress(share * p), () => dsp.cacheSourceFx(count)))
+        const cache = preserve ? dsp.cacheSourceFxHeadroom : dsp.cacheSourceFx;
+        if (!withProgress(p => onProgress(share * p), () => cache(count)))
           throw new Error('Could not process the source effects.');
+        headroom = preserve;
         cached = values;
         if (count) wetGain = dsp.autoGainDb();
       }
@@ -243,7 +251,12 @@ export function createRuntime(module, onProgress = () => {}) {
     return withSource(settings, frames + input.left.length, () => {
       stage(input, 1);
       const err = dsp.match(amount);
-      if (err) throw new Error(text(err));
+      if (err) {
+        const failure = new Error(text(err));
+        if (/three seconds of audio|silent or nearly silent|measurable audio in the matching bands/.test(failure.message))
+          failure.name = 'MatchSignalError';
+        throw failure;
+      }
       const values = doubles(dsp.parameters(), keys.length + 9);
       return {
         match_enabled: values[10], match_trim_db: values[11], match_width: values[12],
@@ -251,8 +264,9 @@ export function createRuntime(module, onProgress = () => {}) {
       };
     });
   }
-  function runFx(count, callback) {
-    if (!withProgress(callback, () => dsp.applyFx(count)))
+  function runFx(count, callback, preserve = false) {
+    const process = preserve ? dsp.applyFxHeadroom : dsp.applyFx;
+    if (!withProgress(callback, () => process(count)))
       throw new Error('Could not process these effects.');
   }
   function applyFx(audio, fx, reuse = false) {
@@ -284,7 +298,7 @@ export function createRuntime(module, onProgress = () => {}) {
     try {
       await fill(allocate(1, inputFrames, inputRate));
       const share = count && convert ? .35 : count ? 1 : 0;
-      if (count) runFx(count, p => progress(p * share));
+      if (count) runFx(count, p => progress(p * share), layer.insertHeadroom);
       if (convert) {
         const n = withProgress(p => progress(share + p * (1 - share)),
           () => dsp.resampleScratch(rate, length));

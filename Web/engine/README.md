@@ -1,6 +1,6 @@
 # EffBandLab browser engine
 
-The browser worker runs the same C++ inserts, sample-rate conversion, profile, rendering, metering, reference matching and FLAC code as the Apple app. The supplied `effbandlab.wasm` is ready to use. Its only imports are JavaScript math functions and host callbacks for progress, memory errors and FLAC buffers. Audio stays on the device.
+The live player runs the C++ processor in an AudioWorklet. A separate browser worker runs the same C++ inserts, sample-rate conversion, profile, rendering, metering, reference matching and FLAC code as the Apple app. The supplied `effbandlab.wasm` is ready to use. Its only imports are JavaScript math functions and host callbacks for progress, memory errors and FLAC buffers. Audio stays on the device.
 
 ## Integration
 
@@ -43,13 +43,14 @@ const aiff = decodeAiff(await aiffFile.arrayBuffer(), 24_000_000);
 
 | API | Result |
 | --- | --- |
+| `engine.module` | Compiled WebAssembly module for the live player. Each active processor has independent state |
 | `engine.profiles` | Array of names, descriptions and measured-reference flags |
 | `engine.defaults` | Immutable controls using field names from `effbandlab.h` |
 | `engine.curve(settings, rate, frequencies)` | Synchronous tonal response in dB at the requested frequencies in Hz. Works before loading audio |
 | `await engine.load(audio)` | Source statistics and automatic input gain |
 | `engine.createRecorder(options)` | A reusable mono PCM recorder. Only `start()` and `enableInputs()` request microphone access |
 | `await engine.applyFx(audio, fx, onProgress)` | Process an independent track and return stereo PCM at its original rate and length |
-| `await engine.mixLayers(layers, rate, maxFrames, onProgress, signal)` | Mix up to eight layers into stereo PCM at the project rate |
+| `await engine.mixLayers(layers, rate, maxFrames, onProgress, signal, insertHeadroom)` | Mix up to eight layers into stereo PCM at the project rate |
 | `await engine.match(reference, amount, settings, onProgress)` | Match fields to merge into settings. Amount ranges from 0 to 1. Both tracks need at least three seconds of measurable audio |
 | `await engine.render(settings, onProgress)` | Left and right Float32Arrays, sample rate, post-insert `autoGainDb` and measured output statistics |
 | `encodeWav(audio, bits)` | Synchronous WAV Blob. Select 16 or 24 for dithered integer PCM, or 32 for floating point |
@@ -129,9 +130,66 @@ The mixer uses the following timing and gain rules.
 - Head and tail trims remove seconds rounded to the nearest source frame and must leave at least one frame. The optional layer `fx` runs on this trimmed clip. Windowed-sinc conversion then produces the nearest project frame count, with a minimum of one. `offset` places the start in seconds rounded to a project frame. Timing values must be finite and nonnegative.
 - Gain accepts −60 to +60 dB. Balance runs from −1 to +1 and linearly attenuates the opposite side. Center is unity on both channels. Mono feeds both sides equally.
 - Any solo flag selects the solo set. Mute takes priority. Project length is the latest clip end, including inaudible clips. All-muted projects retain their duration. The default frame limit is 50 million. Set a smaller limit to fit the device.
-- Overlaps accumulate in double precision. The mix preserves headroom above unity without clipping or normalizing the sum. Nonfinite input samples become silence. The native FX stage independently applies a linked output trim when an active chain exceeds unity.
+- Overlaps accumulate in double precision. The mix preserves headroom above unity without clipping or normalizing the sum. Nonfinite input samples become silence. By default, the standalone FX stage applies a linked output trim when an active chain exceeds unity. Set the sixth argument of `mixLayers` to `true` and use `insertHeadroom: true` in the master settings to preserve insert gain for the final limiter. This is the studio’s behavior.
 
 Keep input PCM unchanged until the mix settles. The worker requests only audible spans, in transfers of at most 1 MiB. At a common rate without layer inserts, overlapping tracks need just one reusable 2 MiB page for double-precision summation. Caller-owned buffers remain attached. Pass an optional `AbortSignal` as the fifth argument to discard a superseded mix. Canceled requests reject with `AbortError`. Synchronous native passes can finish their current clip before the worker receives cancellation.
+
+### Live playback
+
+Create and resume an AudioContext in a user gesture. Keep the engine available until the player closes. This example uses the `gain` and `echo` rows above. `autoGainDb` comes from the initial dry load. Fixing its value keeps automatic input gain from cancelling subsequent boosts.
+
+```js
+import { createLiveOutput } from './live.js';
+
+const context = new AudioContext();
+await context.resume();
+const live = await createLiveOutput(context, engine.module, context.destination,
+  event => console.log(event));
+const project = {items: [
+  {id: 1, track: first, fx: [echo]},
+  {id: 2, track: second, offset: 1.5, pan: .25}
+]};
+const settings = {...engine.defaults, auto_gain: 0, input_gain_db: autoGainDb,
+  insertHeadroom: true, fx: [gain]};
+const plan = {project, settings, original: false, level: 1, loop: false};
+live.configure(plan);
+live.start(0, 1); // Position in seconds and a unique playback sequence number.
+
+// In a later fader or bypass handler, send the updated plan.
+function bypassMasterInserts() {
+  live.configure({...plan, settings: {...settings, fx: []}});
+}
+async function finishListening() {
+  live.stop();
+  live.close();
+  await context.close();
+}
+```
+
+Reuse each layer ID and its immutable `track` while editing controls. A new source needs a new object. The worklet receives a private PCM copy once per attached source. A layer’s `fxBypass` skips its entire chain. Resolve the master rack to an empty array when bypassed. `original: true` keeps the adjusted layer mix and skips the final inserts and mastering profile.
+
+`live.mode` reports `worklet` or `buffered`. The latter is a ScriptProcessor fallback. The studio can also play an offline render when live preparation fails. See [live timing and continuity tests](../../validation/live.md) for latency compensation, transport, smoothing and finite input. Offline export uses the worker to mix the same sources and controls. A final whole-file peak check can reduce the exported level.
+
+### Sampler and project files
+
+```js
+import { createSampleEditor, createSampler } from './engine/sampler.js';
+
+const editor = createSampleEditor(first, {maxFrames: 24_000_000});
+editor.select(0, Math.min(24000, editor.frames)); // Exclusive end in frames.
+const instrument = createSampler(context, context.destination, {polyphony: 24});
+instrument.setSample(editor.selection(false), {root: 60, attack: .005, release: .12});
+instrument.noteOn('pointer-1', 60, .8);
+instrument.noteOn('pointer-2', 64, .8);
+// On each pointer release, call noteOff with its original ID.
+instrument.noteOff('pointer-1');
+instrument.noteOff('pointer-2');
+instrument.dispose();
+```
+
+Use `editor.selection()` for an independent copy and `selection(false)` for a read-only view. Enclose a performance in `instrument.startRecording()` and `instrument.stopRecording()` to obtain notes and duration. `bounceSampler` renders the notes and `pitchSample` transposes one slice. Add the resulting dry PCM to the project to include it in a backup.
+
+`createProjectCodec(frameLimit)` in [project.js](project.js) provides asynchronous `encode(snapshot)` and `decode(blob)` for portable files. `pack(snapshot)` separates the manifest header and audio for reuse in [local recovery](recovery.js). Treat the decoded snapshot as a candidate until its mix is ready. The studio builds it with a second worker, then switches after validation and rendering succeed. See the [project format and exchange tests](../../docs/PROJECTS.md).
 
 ### Compressed audio and sample rates
 
@@ -162,7 +220,13 @@ From the project root, use a C++20 Clang frontend, a compatible LLVM WebAssembly
 scripts/build-wasm.sh
 scripts/build-wasm.sh --check
 node Web/tests/verify.mjs
+npm ci --prefix Web/tests --ignore-scripts
 node Web/tests/layers.mjs
+node Web/tests/live.mjs
+node Web/tests/live-resample.mjs
+node Web/tests/sampler.mjs
+node Web/tests/project.mjs
+node Web/tests/recovery.mjs
 node Web/tests/recorder.mjs
 python3 Tests/flac/roundtrip.py
 ```

@@ -24,7 +24,7 @@ struct SoundProfile: Identifiable, Sendable {
 struct FXStage: Equatable, Codable, Sendable {
     let slug: String
     var bypass: Bool
-    let values: [Double]
+    var values: [Double]
 
     var valid: Bool {
         guard (1...48).contains(slug.utf8.count),
@@ -84,6 +84,17 @@ struct Controls: Equatable, Codable, Sendable {
         s.high_db = high
         s.eq_bypass = eqEnabled ? 0 : 1
         s.ceiling_db = ceiling
+        return s
+    }
+
+    /// A stream cannot look ahead for the peak of a changing effect chain.
+    /// Freeze the dry source's measured gain for all rates and both paths.
+    func resolved(for track: Track) -> ebl_settings {
+        var s = settings
+        if autoGain {
+            s.auto_gain = 0
+            s.input_gain_db = track.autoGain
+        }
         return s
     }
 }
@@ -149,21 +160,60 @@ struct Mix: Sendable {
     var settings: ebl_settings
     var measurement: Measurement
     var effects: EffectInput?
+    // While playing, a new rack goes directly to the audio callback. Keep
+    // the export recipe even before background measurements are available.
+    var unmeasured: FXRoute?
+    var pausedMatch: String?
+}
+
+enum FXBus: String, CaseIterable, Identifiable, Sendable {
+    case track = "Track", master = "Master"
+    var id: Self { self }
+    static let capacity = Int(EBL_FX_MAX_STAGES)
+}
+
+struct FXRoute: Equatable, Sendable {
+    let track: [FXStage]
+    let master: [FXStage]
+    let layers: [StudioLayer]
+    var stages: [FXStage] { track + master }
+
+    init(inserts: [FXStage], controls: Controls, layers: [StudioLayer] = []) throws {
+        guard inserts.count <= Int(EBL_FX_MAX_STAGES), inserts.allSatisfy(\.valid),
+              controls.validForPreset else { throw StudioError("Check the mastering controls and effects.") }
+        if !layers.isEmpty { try Arrangement.validate(layers) }
+        self.layers = layers
+        // A selected rack in a layer project already belongs to that layer.
+        track = layers.isEmpty ? inserts.filter { !$0.bypass } : []
+        master = controls.activeFX
+    }
 }
 
 /// A finished mix retains its exact pre-master signal for export. Subsequent
 /// fader edits may reuse it only while the dry source and enabled rows match.
 final class EffectInput: Sendable {
     let source: StereoPCM
-    let stages: [FXStage]
+    let route: FXRoute
+    var stages: [FXStage] { route.stages }
     let audio: StereoPCM
-    let autoGain: Double
+    let layerSum: StereoPCM?
+    let layerMeasurement: Measurement?
 
-    init(source: StereoPCM, stages: [FXStage]) throws {
+    init(source: StereoPCM, route: FXRoute) throws {
         self.source = source
-        self.stages = stages
-        audio = try source.applyingFX(stages)
-        autoGain = ebl_auto_gain_db(audio.handle)
+        self.route = route
+        let input: StereoPCM
+        if route.layers.isEmpty {
+            input = try route.track.isEmpty ? source : source.applyingFX(route.track)
+            layerSum = nil
+            layerMeasurement = nil
+        } else {
+            input = try route.layers.summed(rate: source.rate, frames: source.frames, inserts: true)
+            layerSum = input
+            layerMeasurement = Measurement(input)
+        }
+        try Task.checkCancellation()
+        audio = try route.master.isEmpty ? input : input.applyingFX(route.master)
     }
 }
 
@@ -175,16 +225,19 @@ struct Track: Sendable {
     let source: Measurement
     let player: Preview
     let autoGain: Double
+    let sampleSeed: SampleSeed?
     var duration: Double { audio.duration }
     var rate: Double { audio.rate }
 
-    init(_ audio: StereoPCM, title: String, channels: Int, codec: String? = nil) throws {
+    init(_ audio: StereoPCM, title: String, channels: Int, codec: String? = nil, sampleSeed: SampleSeed? = nil,
+         projectGain: Double? = nil) throws {
         self.title = title
         self.channels = channels
         self.codec = codec
         self.audio = audio
+        self.sampleSeed = sampleSeed
         source = Measurement(audio)
-        autoGain = ebl_auto_gain_db(audio.handle)
+        autoGain = projectGain ?? ebl_auto_gain_db(audio.handle)
         player = try Preview(audio)
     }
 }
@@ -192,5 +245,6 @@ struct Track: Sendable {
 struct Reference: Sendable {
     let title: String
     let audio: StereoPCM
+    var channels: Int = 2
 }
 

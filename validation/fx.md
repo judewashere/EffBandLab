@@ -2,15 +2,17 @@
 
 The Apple app and browser use the same [C++ implementation](../Sources/EffBandLabCore/src/fx.hpp). A converted preset describes an ordered set of local effects. The sound of a particular third-party pedal, impulse response or dynamics detector is an approximation. The measurements here compare the local implementations and their stated transfer functions. They do not establish sample equivalence to BandLab.
 
-## Processing order
+## Offline processing order
+
+For interactive playback, see [live effects, mastering and transport](live.md). The streaming path preserves history across blocks and reports its latency to the host.
 
 1. Keep the decoded recording as the dry source.
 2. Process the enabled effects in file order at the recording's sample rate. Each stage receives the previous stage's stereo output. Empty chains preserve the original samples.
-3. Use the resulting feed for automatic gain, reference matching, preview and export. Rate conversion for export comes after inserts and before mastering. Preview's Original switch and its loudness comparison still refer to the dry recording.
+3. Feed the result into mixing or mastering. When comparing a live and offline pass, use the same explicitly resolved input gain and reference settings. For export at another rate, convert the insert output before mastering.
 
-The output has two planar float channels, the source rate and exactly the source frame count. Delay and reverb can ring into existing silence. Their tails stop at the end of the clip. Oversampled saturation and the pitch shifter compensate their internal latency. A/B switching happens in the existing player and adds no work to the real-time thread.
+The offline output has two planar float channels, the source rate and exactly the source frame count. Delay and reverb can ring into existing silence. Their tails stop at the end of the clip. Oversampled saturation and the pitch shifter compensate their internal latency.
 
-Each stage mixes `dry × input + wet × processed` with independent linear coefficients. The processor keeps floating-point headroom between effects. A single uniform reduction preserves stereo balance when the final insert output would exceed 1 in sample magnitude. The main mastering limiter subsequently enforces its true-peak ceiling. An extreme intermediate boost above 10⁸ receives an emergency uniform reduction before the next stage to prevent float overflow.
+Each stage mixes `dry × input + wet × processed` with independent linear coefficients. The processor keeps floating-point headroom between effects. The original standalone APIs reduce the entire clip uniformly when the final insert output would exceed 1 in sample magnitude. For subsequent mixing or mastering, `ebl_apply_fx_headroom`, `applyFxHeadroom` and `cacheSourceFxHeadroom` retain peaks above unity. An extreme intermediate boost above 10⁸ receives an emergency uniform reduction before the next stage to prevent float overflow.
 
 ## Row format
 
@@ -45,7 +47,7 @@ The following ranges are inclusive. Trim and makeup values are −60…36 dB. EQ
 - **Saturation** uses 4× oversampling, level-compensated tanh waveshaping, DC removal for biased drive and optional tone filtering. Zero low-pass frequency disables the tone filter.
 - **Chorus** raises a very short center delay as needed to leave at least one sample at the minimum of the modulation. **Pitch** uses stereo-linked waveform-similarity overlap-add with 40 ms hops and a bounded alignment search. It preserves duration and can color transients or change formants. **Auto-pan** uses equal-power channel gains. Spread sets the starting LFO phase for auto-pan and the inter-channel phase for tremolo. **Lo-fi** uses a symmetric mid-tread quantizer and sample hold. **Phaser** uses six all-pass sections sweeping up to 300…2400 Hz. Blend in dry signal to hear the moving notches.
 
-## Interfaces and limits
+## Offline interfaces and limits
 
 - The [C interface](../Sources/EffBandLabCore/include/effbandlab.h) accepts 0…20 rows. `ebl_fx_valid` checks the count, pointer, opcode, ranges, finite numbers and unused fields. `ebl_apply_fx` returns an independently owned immutable handle, released with `ebl_audio_free`. Zero stages can use a null row pointer and share the original immutable storage. An invalid program, allocation failure or cancellation returns a null handle. Progress ranges from 0 to 1 and returning 0 from the callback cancels.
 - `ebl_player_master_from` accepts a processed source of exactly the original rate and length. A null alternate source selects the ordinary path. Existing settings, C API entry points and mastering profiles are unchanged.

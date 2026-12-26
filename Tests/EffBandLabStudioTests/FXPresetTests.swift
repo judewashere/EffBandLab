@@ -57,12 +57,16 @@ final class FXPresetTests: XCTestCase {
         let player = track.player
         var controls = Controls(profile: 1, intensity: 55, matchAmount: 37.5, fx: stages)
         let wet = try track.audio.applyingFX(stages)
-        let expectedSettings = try wet.matched(to: reference.audio, amount: 0.375, base: controls.settings)
+        var sourceGain = controls.settings
+        sourceGain.auto_gain = 0
+        sourceGain.input_gain_db = track.autoGain
+        let expectedSettings = try wet.matched(to: reference.audio, amount: 0.375, base: sourceGain)
         let mix = try await worker.master(track, reference: reference, controls: controls, request: player.request())
         let effects = try XCTUnwrap(mix.effects)
         XCTAssertEqual(effects.stages, [stages[1]])
-        XCTAssertEqual(effects.autoGain, ebl_auto_gain_db(wet.handle), accuracy: 0.000_001)
-        XCTAssertNotEqual(effects.autoGain, track.autoGain)
+        XCTAssertEqual(mix.settings.auto_gain, 0)
+        XCTAssertEqual(mix.settings.input_gain_db, track.autoGain, accuracy: 0.000_001)
+        XCTAssertNotEqual(ebl_auto_gain_db(wet.handle), track.autoGain)
         XCTAssertEqual(mix.settings.match_enabled, 1)
         XCTAssertEqual(mix.settings.match_trim_db, expectedSettings.match_trim_db, accuracy: 0.000_001)
         XCTAssertEqual(mix.settings.match_width, expectedSettings.match_width, accuracy: 0.000_001)
@@ -108,7 +112,7 @@ final class FXPresetTests: XCTestCase {
         controls.fx?[1].bypass = true
         let bypass = try await worker.master(track, reference: nil, controls: controls, request: player.request())
         XCTAssertNil(bypass.effects)
-        let dry = try track.audio.rendered(controls.settings)
+        let dry = try track.audio.rendered(controls.resolved(for: track))
         XCTAssertTrue(bypass.measurement.maxs == Measurement(dry).maxs)
         XCTAssertTrue(try track.audio.applyingFX(XCTUnwrap(controls.fx)) === track.audio)
     }

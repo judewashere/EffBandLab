@@ -15,7 +15,8 @@ public struct StudioView: View {
             let compact = geo.size.width < 840
             let margin: CGFloat = compact ? 14 : 22
             VStack(spacing: 0) {
-                StudioHeader(studio: studio, compact: compact)
+                StudioHeader(studio: studio, compact: compact, narrow: geo.size.width < 1090,
+                             tiny: geo.size.width < 379)
                     .padding(.horizontal, margin).frame(height: compact ? 62 : 66)
                 Rule()
                 let surface = Workspace(studio: studio, size: geo.size, compact: compact, margin: margin)
@@ -49,6 +50,14 @@ public struct StudioView: View {
         .fileImporter(isPresented: $bindings.showImport, allowedContentTypes: [.audio] + ExportDocument.readableContentTypes) {
             studio.picked($0)
         }
+        .confirmationDialog("Replace all layers?", isPresented: Binding(
+            get: { studio.pendingReplacement != nil }, set: { if !$0 { studio.pendingReplacement = nil } }),
+            titleVisibility: .visible, presenting: studio.pendingReplacement) { source in
+            Button("Replace mix", role: .destructive) { studio.load(source, replaceLayers: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Opening another track clears this arrangement. To keep it, add audio in Layers.")
+        }
         .fileExporter(isPresented: $bindings.showingSave, document: studio.document,
                       contentTypes: [studio.document?.file.format.type ?? .wav],
                       defaultFilename: studio.filename) { result in
@@ -63,6 +72,24 @@ public struct StudioView: View {
         .sheet(item: $bindings.recording) { recording in
             RecordingSheet(studio: studio, session: recording)
         }
+        .sheet(item: $bindings.rack) { bus in
+            FXRackSheet(studio: studio, bus: bus)
+        }
+        .sheet(item: $bindings.sampler) { session in
+            SamplerSheet(studio: studio, session: session)
+        }
+        .sheet(item: $bindings.backups) { session in
+            BackupSheet(studio: studio, session: session)
+        }
+        .sheet(isPresented: $bindings.showLayers, onDismiss: {
+            let next = studio.nextLayerTool
+            studio.nextLayerTool = nil
+            switch next {
+            case .sampler: studio.presentSampler()
+            case .recorder: studio.presentRecording()
+            case nil: break
+            }
+        }) { LayerSheet(studio: studio) }
         .alert("EffBandLab", isPresented: Binding(get: { studio.error != nil }, set: { if !$0 { studio.error = nil } })) {
             Button("OK") { studio.error = nil }
         } message: { Text(studio.error ?? "") }
@@ -75,6 +102,7 @@ public struct StudioView: View {
         .onChange(of: phase) { _, value in
             if value == .background {
                 studio.recording?.interrupt()
+                studio.sampler?.interrupt()
                 studio.stop()
             }
         }
@@ -92,6 +120,7 @@ struct Workspace: View {
             VStack(spacing: 12) {
                 TrackDeck(studio: studio, compact: true)
                     .frame(height: studio.track == nil ? 240 : 318)
+                if studio.track != nil { LiveTools(studio: studio, compact: true) }
                 AnalysisStrip(studio: studio, compact: true)
                 ProfileBank(studio: studio, compact: true)
                 TonePanel(studio: studio, compact: true)
@@ -118,35 +147,53 @@ struct Workspace: View {
 private struct StudioHeader: View {
     @Bindable var studio: Studio
     let compact: Bool
+    let narrow: Bool
+    let tiny: Bool
     var body: some View {
         HStack(spacing: compact ? 8 : 12) {
             BrandMark()
-            Text("EffBandLab").font(.system(size: compact ? 18 : 22, weight: .bold, design: .rounded))
-                .tracking(-0.7).lineLimit(1).minimumScaleFactor(0.8)
+            if !tiny || studio.track == nil {
+                Text("EffBandLab").font(.system(size: compact ? 18 : 22, weight: .bold, design: .rounded))
+                    .tracking(-0.7).lineLimit(1).minimumScaleFactor(0.8)
+            }
             if !compact {
                 Rectangle().fill(Ink.line).frame(width: 1, height: 20).padding(.horizontal, 4)
-                Text("Mastering").foregroundStyle(Ink.sub).font(.system(size: 15, weight: .medium))
+                if studio.track != nil { LiveTools(studio: studio) }
+                else { Text("Mastering").foregroundStyle(Ink.sub).font(.system(size: 15, weight: .medium)) }
             }
             Spacer(minLength: 0)
+            Button { studio.presentBackups() } label: {
+                if narrow && (studio.track != nil || tiny) {
+                    Image(systemName: "archivebox").font(.system(size: 17, weight: .medium))
+                        .frame(width: compact ? 40 : 34, height: 44).contentShape(Rectangle())
+                } else {
+                    Label("Backups", systemImage: "archivebox").font(.system(size: 13, weight: .semibold))
+                        .frame(minHeight: 44)
+                }
+            }
+            .buttonStyle(.plain).foregroundStyle(Ink.mint)
+            .tooltip("Project backups").accessibilityIdentifier("backup.open").keyboardShortcut("s")
             Button { studio.reset() } label: {
-                if compact { Image(systemName: "arrow.counterclockwise").frame(width: 36, height: 44) }
+                if compact || (narrow && studio.track != nil) { Image(systemName: "arrow.counterclockwise").frame(width: 36, height: 44) }
                 else { Label("Reset", systemImage: "arrow.counterclockwise").font(.system(size: 13, weight: .medium)) }
             }
             .buttonStyle(.plain).foregroundStyle(Ink.sub)
             .tooltip("Reset processing settings")
-            .disabled(studio.controls == Controls() && studio.reference == nil && studio.selectedPreset == nil)
+            .disabled(studio.controls == Controls() && studio.inserts.isEmpty && studio.reference == nil && studio.selectedPreset == nil)
             .padding(.trailing, compact ? 0 : 6)
             if studio.track != nil {
                 Button { studio.pick() } label: {
-                    if compact { Image(systemName: "folder").frame(width: 22) }
+                    if narrow { Image(systemName: "folder").frame(width: 22) }
                     else { Label("Open audio", systemImage: "folder") }
-                }.buttonStyle(ActionButton(compact: compact)).keyboardShortcut("o").tooltip("Open audio")
+                }.buttonStyle(ActionButton(compact: narrow)).keyboardShortcut("o").tooltip("Open audio")
             }
             Button { studio.presentExportOptions() } label: {
-                if compact { Image(systemName: "square.and.arrow.up").font(.system(size: 16, weight: .semibold)).frame(width: 24) }
+                if compact || (narrow && studio.track != nil) {
+                    Image(systemName: "square.and.arrow.up").font(.system(size: 16, weight: .semibold)).frame(width: 24)
+                }
                 else { Label("Export master", systemImage: "square.and.arrow.up") }
             }
-            .buttonStyle(ActionButton(primary: true, compact: compact))
+            .buttonStyle(ActionButton(primary: true, compact: narrow))
             .keyboardShortcut("e").tooltip("Export master").disabled(!studio.ready)
         }
     }

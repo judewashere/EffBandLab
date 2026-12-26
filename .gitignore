@@ -29,6 +29,7 @@ __pycache__/
 *.webm
 *.f32
 *.pcm
+*.eblproj
 *.effbandlab.json
 *.zip
 *.tar.gz

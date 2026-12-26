@@ -132,13 +132,26 @@ struct TonePanel: View {
 struct ReferenceStrip: View {
     @Bindable var studio: Studio
     var compact = false
+    @State private var explaining = false
     var body: some View {
         let layout = compact && studio.reference != nil ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 18))
         layout {
             HStack(spacing: 10) {
                 Image(systemName: "waveform.badge.plus").foregroundStyle(studio.reference == nil ? Ink.sub : Ink.fire)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Reference").font(.system(size: 14, weight: .semibold))
+                    if studio.reference != nil, let reason = studio.mix?.pausedMatch {
+                        Button { explaining = true } label: {
+                            Label("Match paused", systemImage: "info.circle").lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                        .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.fire)
+                        .alert("Reference matching paused", isPresented: $explaining) {
+                            Button("OK") {}
+                        } message: {
+                            Text("\(reason) Your reference and amount are saved. The studio will try again after you edit the mix.")
+                        }
+                    } else {
+                        Text("Reference").font(.system(size: 14, weight: .semibold))
+                    }
                     if let ref = studio.reference {
                         Text(ref.title).foregroundStyle(Ink.sub).lineLimit(1).truncationMode(.middle).font(.caption)
                     } else if !compact {

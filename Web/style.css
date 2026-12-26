@@ -426,6 +426,12 @@ dialog input, dialog select { width: 100%; min-width: 0; display: block; border:
 #layersEmpty, #fxIntro { margin: 13px 0; line-height: 1.55 }
 #addLayer, #importBand, #undoLayer, #clearFx, .rackActions button { font-size: 13px; padding-inline: 12px; height: 38px; gap: 6px }
 #undoLayer svg { width: 15px; height: 15px }
+#redoLayer { height: 38px; font-size: 13px; gap: 6px; padding-inline: 8px }
+#redoLayer svg { width: 15px; height: 15px; transform: scaleX(-1) }
+@media (max-width: 670px) {
+  #layers :is(#redoLayer,#undoLayer) { height: 44px; min-width: 36px; padding: 0 }
+  #layers :is(#redoLayer,#undoLayer) span { display: none }
+}
 #silentMix, .warning { color: #ffb59a }
 #silentMix { margin-top: 12px }
 #layerList:not(:empty), #fxList:not(:empty) { margin-top: 13px }
@@ -688,5 +694,378 @@ details summary::marker { color: var(--muted) }
 @media (max-width: 370px) {
   .toolbar #compactPlay { padding-inline: 8px; gap: 5px }
   #compactTime { font-size: 12px }
+}
+
+
+/* Live signal routing */
+:root { --mint: #83d8c1 }
+#liveMode { margin-left: auto; flex: none; color: var(--mint); font: 650 11px var(--mono) }
+#liveMode::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; vertical-align: 1px; margin-right: 6px }
+#liveMode[data-mode=rendered] { color: var(--muted) }
+#measureNote { grid-column: 1 / -1; margin: 8px 12px 0; font-size: 12px; color: var(--muted) }
+.insertActions, .fxRouting { display: flex; align-items: center; gap: 8px; min-width: 0 }
+.insertActions { margin-block: 14px 0 }
+.insertActions button { flex: 1; font-size: 13px; height: 42px; padding-inline: 6px }
+#editInserts { color: var(--mint) }
+#editSample svg, #showSampler svg { color: var(--mint) }
+.fxRouting .segment { flex-shrink: 0 }
+.fxRouting .segment button { height: 36px }
+.fxRouting .effectPicker { flex: 1 }
+#fxTarget { width: 100%; height: 42px }
+#bypassRack { margin-left: auto; padding: 0 6px; font-size: 13px; height: 42px; white-space: nowrap }
+#bypassRack[aria-pressed=true], #fx:not(.onTrack) #masterStep { color: var(--fire) }
+#fx.onTrack #trackStep, #routeTrack[aria-pressed=true] { color: var(--mint) }
+#signalPath { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; margin-block: 11px 7px; border-bottom: 1px solid var(--line); padding-bottom: 14px }
+#signalPath [aria-hidden] { color: #92969e }
+#masterStep, #trackStep { font-weight: 650 }
+#fxList.bypassed summary { color: var(--muted) }
+.rackActions .effectPicker { flex: 1 1 0 }
+.rackActions select { width: 100% }
+#fxPresets { flex: none }
+#presetBase, #presetCurrent { overflow-wrap: anywhere }
+#studio .tools button { padding-inline: clamp(8px,1.5vw,24px) }
+@media (max-width: 1060px) {
+  #studio .tools button { flex: 1; padding-inline: 5px }
+}
+@media (max-width: 565px) {
+  #studio .tools button { flex: 1 0 auto; padding-inline: 4px }
+  #studio .tools button svg { display: none }
+  .fxRouting { flex-wrap: wrap }
+  #fxTargetBox { order: 3; flex: 1 0 100% }
+  #signalPath { gap: 5px; font-size: 11px }
+  .fxRouting .segment button, #fxTarget, .insertActions button, #bypassRack, .rackActions #addEffect { height: 44px }
+  .track { gap: 8px }
+  #liveMode { font-size: 10px }
+  .track .levels { width: 68px }
+  #studio .tools button.hasFx { color: var(--fire) }
+  #fx .row button, .rackActions button, #fx .effectActions button { height: 44px; font-size: 12px; padding-inline: 8px }
+  .effectActions { gap: 2px }
+}
+@media (max-width: 365px) {
+  #studio .tools button { font-size: 12px; padding-inline: 2px }
+  #layerCount { display: none }
+  #signalPath { font-size: 10px; gap: 4px }
+  .insertActions { gap: 5px }
+  #editSample, #editInserts { font-size: 12px }
+}
+
+/* The editor owns its scroll area. Its source and commit buttons stay in reach. */
+#sampler {
+  --pad: 20px;
+  --hit: 38px;
+  --space: 12px;
+  width: min(956px,100% - 32px);
+  max-width: 100%;
+  padding: 0;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow: hidden;
+}
+#sampler[open] { display: flex; flex-direction: column }
+#sampler :is(button,input,select) { min-width: 0; margin: 0; height: var(--hit); border-radius: 8px; font-size: 13px }
+#sampler button { padding-inline: 12px; gap: 7px }
+#sampler :is(input,select) { font-variant-numeric: tabular-nums; padding-inline: 8px }
+#sampler input[type=number] { appearance: textfield; -moz-appearance: textfield; font-family: var(--mono) }
+#sampler input[type=number]::-webkit-inner-spin-button { appearance: none; margin: 0 }
+#sampler input[type=range] { display: block; padding: 0; border: 0; background: transparent; accent-color: var(--fire) }
+#sampler input[type=checkbox] { width: 18px; height: 18px }
+#sampler label { min-width: 0; margin: 0; font-size: 12px; color: var(--muted) }
+#sampler label small { font-size: 11px; font-weight: 500 }
+.samplerHeader, .sampleToolbar, .samplerFooter, .sampleTabs, #sampleHistory, .pianoControls, .octaveControls,
+.samplerCheck, .waveZoom, .sampleProcess, #sampleTitle, #performanceBar { display: flex; align-items: center; gap: 8px }
+.samplerHeader, .samplerFooter { padding: 12px var(--pad); flex-shrink: 0; background: var(--panel) }
+.samplerHeader { border-bottom: 1px solid var(--line); gap: 16px }
+#sampleTitle { font-size: 19px; letter-spacing: -.4px; overflow: visible }
+#sampleTitle:focus { outline: none }
+#sampleTitle svg { width: 22px; height: 22px; color: var(--mint) }
+#sampler #sampleSource { width: min(43%,340px); text-overflow: ellipsis; color: var(--ink); opacity: 1 }
+#sampler #sampleClose { margin-left: auto; margin-right: -7px; flex: none }
+#sampleFormat, #sampleFrames, #sampleVoices { color: var(--muted); font: 500 12px/1.3 var(--mono); white-space: nowrap }
+.samplerBody { min-height: 0; overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain; padding: var(--space) var(--pad) 0 }
+.samplePerformance { padding: 0 var(--pad) 12px; flex: none }
+.samplePerformance:has(#performanceBar:not([hidden])) :is(.pianoControls,#sampleKeys) { display: none }
+.sampleToolbar { margin-bottom: 9px }
+#sampleListen { width: 96px }
+#sampleDuration { font: 620 14px var(--mono); margin-left: 4px }
+.waveZoom { margin-left: auto; gap: 4px }
+#sampler .waveZoom button { padding-inline: 10px; min-width: var(--hit) }
+#sampler :is(#sampleZoomOut,#sampleZoomIn,.frameInput button,.octaveControls button) { font-size: 19px; font-weight: 480 }
+.sampleDisplay { height: clamp(142px,20vh,216px); overflow: hidden; border: 1px solid #414349; background: #121316; border-radius: 10px; position: relative }
+#sampleWave { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none }
+#sampleCursor { position: absolute; inset: 22px auto 0; width: 2px; background: var(--ink); pointer-events: none; box-shadow: 0 0 8px #fff7 }
+#sampler #samplePan { height: 26px; width: 100%; cursor: ew-resize }
+.sampleTabs { position: sticky; top: 0; z-index: 2; background: var(--panel); justify-content: space-between; margin: var(--space) 0; border-bottom: 1px solid var(--line); padding-bottom: 9px }
+#sampler .segment button { min-width: 105px; height: calc(var(--hit) - 4px) }
+#sampler .segment button[aria-pressed=true] { color: var(--mint) }
+#sampleRedo svg { transform: scaleX(-1) }
+.selectionBar { display: grid; align-items: center; gap: 8px; grid-template-columns: auto minmax(145px,1fr) auto minmax(145px,1fr) auto auto }
+#sampler .selectionBar label { color: var(--ink); font-size: 13px }
+.selectionBar label :is(span,small) { color: var(--muted); font-weight: 500 }
+.selectionBar label small { display: block; font-family: var(--mono); margin-top: 2px }
+.frameInput { display: grid; align-items: center; grid-template-columns: var(--hit) minmax(0,1fr) var(--hit); background: var(--well); border: 1px solid #ffffff24; border-radius: 8px }
+#sampler .frameInput :is(button,input) { background: transparent; height: calc(var(--hit) - 2px); border: 0; padding: 0; text-align: center }
+#sampler .frameInput button { color: var(--mint) }
+#sampler .frameInput button:enabled:hover { background: var(--raised) }
+.sampleEdits { display: grid; grid-template-columns: repeat(9,minmax(0,1fr)); gap: 5px; margin-block: 10px }
+#sampler .sampleEdits button { padding-inline: 3px; font-size: 13px }
+#sampler button[data-edit=delete] { color: #ff9882 }
+.sampleProcess select { flex: 0 1 auto; max-width: 170px }
+#sampleValueBox { position: relative; width: 106px; flex-shrink: 0 }
+#sampler #sampleValue { width: 100%; padding-right: 30px }
+#sampleUnit { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); pointer-events: none }
+#sampleFrames { margin-left: auto }
+#sampler #mobileVelocity { display: none }
+#sampleInstrument { display: grid; gap: 10px; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: end }
+.instrumentControls { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px }
+#sampler .instrumentControls :is(input,select) { margin-top: 4px; width: 100% }
+.envelopeSection { display: contents }
+#sampleEnvelope { width: 100%; height: 52px; display: block; background: repeating-linear-gradient(0deg,#ffffff15 0 1px,transparent 1px 33.33%),var(--well); border-radius: 8px; grid-area: 2 / 1 }
+#sampleShape { fill: #83d8c122; stroke: var(--mint); stroke-width: 2; vector-effect: non-scaling-stroke }
+#sampleInstrument .sampleProcess { justify-content: flex-end; align-self: center }
+#sampler #samplePitch { width: 88px }
+.pianoControls { margin-block: var(--space) 8px; border-top: 1px solid var(--line); padding-top: var(--space); gap: 10px }
+#sampler .octaveControls button { min-width: var(--hit); padding: 0 }
+#sampleOctave { width: 30px; text-align: center; font: 650 14px var(--mono) }
+#sampler #sampleVelocity { width: clamp(78px,12vw,140px) }
+#sampleVoices { margin-left: auto }
+#sampler #sampleStop { min-width: 104px }
+#sampleStop span { border-radius: 2px }
+#sampleKeys { --naturals: 14; height: clamp(106px,14vh,140px); background: #111215; display: flex; position: relative; border-radius: 8px; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
+#sampler #sampleKeys button {
+  position: absolute; top: 0; left: calc(100% * var(--x) / var(--naturals)); bottom: 0; width: calc(100% / var(--naturals));
+  background: #f2f0eb; height: 100%; color: #434447; border: 1px solid #151618; border-radius: 3px 3px 7px 7px;
+  padding: 0 0 9px; flex-direction: column; gap: 1px; justify-content: flex-end; touch-action: none;
+  box-shadow: inset 0 -4px #0002; transition: none; transform: none; -webkit-touch-callout: none;
+}
+#sampler #sampleKeys .sharpKey {
+  z-index: 1; width: calc(62% / var(--naturals)); left: calc((100% * var(--x) - 31%) / var(--naturals));
+  height: 61%; background: linear-gradient(#16171a,#28292e); color: #d9dce1;
+  border-radius: 0 0 6px 6px; box-shadow: inset 0 -4px #101114, 0 1px 2px #0007;
+}
+#sampleKeys kbd { font: 500 11px var(--mono); opacity: .78 }
+#sampleKeys button span { font-size: 11px; font-weight: 700; letter-spacing: -.2px }
+#sampler #sampleKeys .rootKey { color: #036653; background: #c2ecde }
+#sampler #sampleKeys .sharpKey.rootKey { color: var(--mint); background: #193c35 }
+#sampler #sampleKeys button[aria-pressed=true] { background: var(--fire); color: #20110c; box-shadow: inset 0 3px #0003 }
+#sampleKeys button:focus-visible { outline-offset: -4px; z-index: 2 }
+#performanceBar { flex-wrap: wrap; margin-top: 10px }
+#performanceInfo { margin-right: auto; font: 600 12px var(--mono); color: var(--mint) }
+.samplerFooter { border-top: 1px solid var(--line); gap: 10px }
+#sampleStatus { color: var(--muted); font-size: 13px; line-height: 1.4; flex: 1; overflow-wrap: anywhere }
+#sampleStatus.warning { color: #ffab95 }
+#sampleConfirm p { margin-block: 12px 18px }
+#sampleConfirm .actions { margin-top: 18px }
+#sampler button:disabled { opacity: .48 }
+#sampler #sampleSource:disabled { opacity: 1 }
+@media (max-width: 870px) {
+  #sampler { --pad: 14px; --space: 10px }
+  .selectionBar { grid-template-columns: repeat(2,minmax(0,1fr)) auto; row-gap: 5px }
+  .selectionBar label[for=sampleIn] { grid-area: 1 / 1 }
+  .selectionBar label[for=sampleOut] { grid-area: 1 / 2 }
+  #sampler .selectionBar label { display: flex; align-items: baseline; gap: 5px }
+  .selectionBar label small { margin-left: auto }
+  .selectionBar .frameInput { grid-row: 2 }
+  #sampler #sampleAll { grid-area: 1 / 3; height: 30px }
+  #sampleSnap { grid-area: 2 / 3 }
+  #sampleInstrument { grid-template-columns: 1fr }
+  .envelopeSection { display: grid; grid-template-columns: 1fr 3fr; gap: 10px; align-items: end }
+  #sampleEnvelope { grid-area: auto }
+  #sampleInstrument .sampleProcess { justify-content: flex-start }
+  #sampler .sampleEdits button { font-size: 12px }
+}
+@media (max-width: 670px), (pointer: coarse) {
+  #sampler { --hit: 44px }
+  #sampler :is(input,select) { font-size: 16px }
+}
+@media (max-width: 670px) {
+  #sampler {
+    --pad: 12px;
+    --space: 7px;
+    border: 0; border-radius: 0; width: 100%; height: 100vh; max-height: 100vh;
+    height: 100dvh; max-height: 100dvh; margin: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .samplerHeader { gap: 10px; padding-block: 7px }
+  #sampleTitle { font-size: 17px }
+  #sampleTitle svg { width: 18px }
+  #sampler #sampleSource { flex: 1 }
+  #sampleFormat, #sampleFrames, #sampleVoices, #sampleHistory span, .pianoControls label, #sampler #sampleVelocity { display: none }
+  #sampler #sampleClose { padding-inline: 9px }
+  .sampleToolbar, .waveZoom, #sampleHistory { gap: 4px }
+  #sampler .waveZoom button { min-width: 40px; padding-inline: 7px }
+  #sampleDuration { margin-left: 3px; font-size: 11px }
+  #sampleListen { width: 84px }
+  .sampleDisplay { height: clamp(106px,14.5svh,155px) }
+  #sampler .segment button { min-width: 72px; padding-inline: 11px; height: 38px }
+  .selectionBar { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  #sampler :is(#sampleAll,#sampleSnap) { grid-row: 3; grid-column: auto; height: 42px }
+  .frameInput { grid-template-columns: 36px minmax(0,1fr) 36px }
+  #sampler .frameInput input { letter-spacing: -1px }
+  .sampleEdits { grid-template-columns: repeat(5,minmax(0,1fr)); gap: 4px; margin-block: 7px }
+  #sampler .sampleEdits button:last-child { grid-column: span 2 }
+  .sampleProcess { gap: 6px }
+  .sampleProcess select { flex: 1; max-width: none }
+  #sampleValueBox { width: 100px }
+  #sampleInstrument .sampleProcess { justify-content: space-between }
+  #sampleInstrument .sampleProcess label { font-size: 11px; max-width: 78px }
+  #sampler .instrumentControls label { font-size: 11px }
+  #sampler #mobileVelocity { display: flex; align-items: center; gap: 12px }
+  #sampler #mobileVelocity input { flex: 1; height: 28px }
+  #sampler .instrumentControls :is(input,select) { padding-inline: 6px }
+  .envelopeSection { display: flex; flex-direction: column-reverse; gap: 6px }
+  .envelopeSection .instrumentControls { width: 100% }
+  #sampleEnvelope { height: 36px }
+  .pianoControls { gap: 4px }
+  #sampler #samplePanic { margin-right: auto }
+  #sampler .octaveControls { gap: 4px }
+  #sampler .pianoControls button { padding-inline: 8px; font-size: 12px }
+  #sampleKeys { --naturals: 8; height: clamp(94px,12svh,115px) }
+  .samplePerformance { padding-bottom: 7px }
+  #sampler:has(#instrumentTab[aria-pressed=true]) .sampleDisplay { height: clamp(72px,10svh,114px) }
+  .pianoControls { margin-bottom: 5px }
+  #sampleKeys button:nth-child(n+14) { display: none }
+  #performanceInfo { flex: 1 0 100% }
+  #sampler #performanceBar button { padding-inline: 8px; font-size: 12px }
+  #sampler #addKeys { margin-left: auto }
+  .samplerFooter { flex-wrap: wrap; padding-block: 9px; gap: 7px }
+  #sampleStatus { font-size: 12px; flex: 1 0 100% }
+  .samplerFooter button { flex: 1 }
+}
+@media (max-width: 380px) {
+  #sampler { --pad: 8px }
+  #sampleTitle svg, #sampleListen svg, .selectionBar label span { display: none }
+  #sampler #sampleListen { width: 62px; padding: 0 }
+  #sampler .waveZoom button { min-width: 37px; padding-inline: 6px }
+  #sampleDuration { letter-spacing: -.55px }
+  .frameInput { grid-template-columns: 30px minmax(0,1fr) 30px }
+  #sampler .frameInput input { font-size: 16px; letter-spacing: -1.5px }
+  #sampler .sampleEdits button { font-size: 11px }
+  #sampler #sampleVelocity, .instrumentControls label small { display: none }
+  #sampler #samplePanic { padding: 0 4px }
+  #sampler .instrumentControls :is(input,select) { padding-inline: 4px }
+}
+@media (max-height: 500px) {
+  #sampler { width: 100%; max-height: 100dvh; border-radius: 0 }
+  #sampler[open] { display: block; overflow-y: auto }
+  .samplerHeader { position: sticky; top: 0; z-index: 3 }
+  .sampleTabs { position: static }
+  .samplerBody { overflow: visible }
+  .samplerHeader, .samplerFooter { padding-block: 5px }
+  .sampleDisplay { height: 108px }
+}
+
+.monitorControls { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px }
+#sampler #sampleMonitor { width: auto; max-width: 175px }
+#monitorDescription { margin-left: auto; font-size: 12px; color: var(--muted) }
+@media (max-width:670px) {
+  #monitorDescription { display: none }
+  #sampler #sampleMonitor { max-width: 45% }
+  #sampler #mobileVelocity { flex: 1; gap: 5px }
+}
+@media (max-width:370px) {
+  #sampler #mobileVelocity { display: grid; gap: 0 }
+  #sampler #sampleMonitor { font-size: 16px; padding-inline: 4px }
+}
+
+#studio #showMatch.matchPaused, #studio:has(.matchPaused) #referenceHint { color: #ffba71 }
+
+/* Portable project files and explicit, device-local recovery. */
+#backups { position: relative; background: transparent; box-shadow: inset 0 0 0 1px #ffffff24; gap: 7px }
+#backups:enabled:hover { background: var(--raised) }
+#backups svg, #backupTitle svg, #backupHome svg { color: var(--mint) }
+#backups[data-state]::after {
+  content: ''; position: absolute; top: 4px; right: 4px;
+  background: var(--mint); width: 7px; height: 7px; border-radius: 50%;
+}
+#backups[data-state="dirty"]::after { background: #ffba71 }
+#backups[data-state="error"]::after { background: #ff626d }
+#backupHome { font-size: 13px; min-height: 40px; height: auto; gap: 6px; margin-top: -5px }
+#backupHome svg { width: 16px }
+#backupDialog {
+  width: min(480px,100% - 24px);
+  padding: 0 22px 22px;
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px);
+  overflow-y: auto;
+}
+#backupDialog button { min-height: 44px; padding-inline: 12px; font-size: 14px; gap: 7px }
+.backupTop, #backupTitle, .backupFiles, .backupDivider, #backupReady, .recoveryRow, .recoveryActions {
+  display: flex; align-items: center; gap: 10px;
+}
+.backupTop {
+  position: sticky; top: 0; background: var(--panel); padding: 10px 0;
+  justify-content: space-between; border-bottom: 1px solid var(--line); margin-bottom: 15px; z-index: 1;
+}
+#backupTitle:focus { outline: none }
+.backupProjectName, #projectRename { display: flex; align-items: center; gap: 8px }
+#backupDialog #projectName { margin: 0 }
+#backupDialog #applyProjectName, #backupDialog #cancelProjectName { padding-inline: 9px }
+#backupDialog #editProjectName { margin: -8px -6px -8px auto; font-size: 13px; padding-inline: 6px }
+#backupTitle svg { width: 22px; height: 22px }
+#backupDialog #closeBackups { margin-right: -10px; min-width: 44px }
+#backupDialog strong { display: block; font-size: 16px; font-weight: 680; letter-spacing: -.025em; overflow-wrap: anywhere }
+#backupDialog p, #backupDialog span { color: var(--muted); font-size: 13px; line-height: 1.5 }
+#backupIncludes { margin: 8px 0 14px }
+#backupDialog h2 { font-size: 15px; font-weight: 670; letter-spacing: -.02em }
+.backupFiles button { flex: 1 1 auto }
+#backupReady { flex-wrap: wrap; gap: 6px; margin-top: 12px }
+#backupReady a { font-size: 13px; color: var(--mint); overflow-wrap: anywhere }
+#backupReady button { width: 100% }
+.backupDivider { border-top: 1px solid var(--line); padding-top: 15px; margin-top: 18px; justify-content: space-between }
+#backupDialog .backupSwitch { display: flex; align-items: center; gap: 9px; margin-top: 3px; min-height: 44px; font-size: 14px; cursor: pointer }
+#backupAuto { margin: 0; width: 20px; height: 20px; accent-color: var(--mint) }
+#backupDialog #backupState, #backupDialog #backupProgress { color: var(--mint) }
+#backupState:not(:empty), #backupProgress:not(:empty), #backupError { padding-top: 7px }
+#backupDialog #backupError, #backupDialog #backupState.warning, #backupDialog .removeBackup { color: #ffab95 }
+.recoveryRow {
+  align-items: flex-start; flex-direction: column; padding: 13px 0 0;
+  margin-top: 15px; border-top: 1px solid var(--line); gap: 3px;
+}
+#backupDialog .recoveryRow strong { font-size: 14px }
+.recoveryActions { gap: 6px; width: 100%; margin-top: 5px }
+#backupDialog .recoveryActions button { font-size: 13px }
+.recoveryActions .removeBackup { margin-left: auto }
+#backupReview h2 { color: var(--muted); margin-bottom: 12px }
+#backupReview p { margin: 14px 0 }
+#backupReview .danger { background: #ff817a }
+@media (max-width: 970px) {
+  .workspace { display: none }
+  .toolbar #backups { min-width: 44px; padding-inline: 9px }
+}
+@media (min-width: 661px) and (max-width: 855px) {
+  .toolbar #backups span, .toolbar #reset span { display: none }
+  .toolbar #reset { padding-inline: 8px }
+  .toolbar { gap: 6px }
+}
+@media (max-width: 660px) {
+  .toolbar #backups { min-height: 44px }
+  .toolbar:has(#open[hidden]) #presets { width: 44px; padding-inline: 0 }
+  .toolbar:has(#open[hidden]) #presets span { display: none }
+}
+@media (max-width: 472px) {
+  .toolbar:has(#open:not([hidden])) .brand span { display: none }
+  .toolbar:has(#open:not([hidden])) .brand svg { width: 34px }
+  #backupDialog { padding: 0 15px 16px }
+  #backupDialog .backupFiles button, #backupDialog .recoveryActions button { font-size: 13px; padding-inline: 8px }
+  .backupFiles { gap: 6px }
+}
+@media (max-width: 414px) {
+  .toolbar #compactPlay { padding-inline: 6px; gap: 6px }
+  .toolbar:has(#compactPlay:not([hidden])) #compactTime { display: none }
+}
+@media (min-width: 390px) and (max-width: 660px) {
+  .toolbar #backups { width: 78px; padding: 0; gap: 4px; font-size: 12px }
+  .toolbar #backups svg { width: 15px }
+  .toolbar #backups[data-state="error"] svg { display: none }
+  .toolbar #backups span { display: inline }
+}
+@media (min-width: 390px) and (max-width: 432px) {
+  .toolbar { gap: 3px }
+  .toolbar:has(#compactPlay:not([hidden])) #compactTime { display: none }
+  .toolbar:has(#compactPlay:not([hidden])) #compactPlay { padding-inline: 0; width: 44px }
+}
+@media (max-width: 374px) {
+  .toolbar:has(#open[hidden]) .brand span { display: none }
+  #backupDialog .backupFiles button svg { display: none }
+  #backupDialog .recoveryActions button { font-size: 12px; padding-inline: 7px }
 }
 

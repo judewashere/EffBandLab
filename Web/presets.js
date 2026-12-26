@@ -237,12 +237,18 @@ function metric(value, signed = false) {
   return ((signed && rounded > 0 ? '+' : '') + rounded).replace('-', '−');
 }
 
-export function bindPresets({profiles, current, apply, hasReference, pause}) {
+export function bindPresets({profiles, current:master, apply, hasReference, pause}) {
   const $ = id => document.getElementById(id);
   const library = createPresetLibrary();
   const dialog = $('presetDialog'), menu = $('presetSelect'), name = $('presetName');
   const rename = $('presetRenameName');
-  let active = null, action = null, locked = true, reading = false, ticket = 0, controller;
+  let active = null, action = null, locked = true, reading = false, ticket = 0, controller, layer;
+  function current() {
+    const values = master();
+    if (!layer) return values;
+    const {fx,...base} = values;
+    return layer.fx?.length ? {...base,fx:layer.fx} : base;
+  }
   const selected = () => library.find(menu.value);
   const base = v => profiles[v.profile].name + ' · ' + metric(v.intensity) + '%' +
     (v.fx ? ' · ' + v.fx.filter(x => !x.bypass).length + '/' + v.fx.length + ' FX on' : '');
@@ -262,18 +268,28 @@ export function bindPresets({profiles, current, apply, hasReference, pause}) {
   function controls() {
     const item = selected(), busy = locked || reading;
     const values = current();
-    $('presetCurrent').textContent = base(values) + ' · ' + gain(values);
+    $('presetCurrent').textContent = layer ? layer.name + ' · ' +
+      (values.fx?.length ? values.fx.length + ' inserts' : 'No inserts') : base(values) + ' · ' + gain(values);
+    $('presetTitle').textContent = layer ? 'Track presets' : 'My presets';
+    $('presetNew').querySelector('label').textContent = layer ? 'Save track inserts' : 'Save current settings';
+    $('presetApply').textContent = layer ? 'Apply to track' : 'Apply';
     $('presetStorage').toggleAttribute('data-session', !!library.warning);
     $('presetStorage').textContent = library.warning || 'Saved locally in this browser.';
     for (const id of ['presetName', 'presetSave', 'presetImport', 'presetConfirm','presetBand','bandStore','bandUse','bandFetch'])
       $(id).disabled = busy;
     for (const id of ['presetApply', 'presetRename', 'presetDelete', 'presetExport', 'presetSelect'])
       $(id).disabled = busy || !item;
-    $('presetUpdate').disabled = busy || !item || same(values, item.controls);
+    if (layer) {
+      $('presetApply').disabled = busy || !item?.controls.fx;
+      $('presetSave').disabled = busy || !values.fx;
+    }
+    $('presetUpdate').disabled = busy || !item || (layer ?
+      !values.fx || !item.controls.fx || same({fx:values.fx},{fx:item.controls.fx}) : same(values, item.controls));
     if (!item) return;
     const v = item.controls;
-    const state = active !== item ? '' : same(values, v) ? ' · Active' : ' · Modified';
-    $('presetBase').textContent = base(v) + state;
+    const state = active !== item || layer ? '' : same(values, v) ? ' · Active' : ' · Modified';
+    $('presetBase').textContent = layer ? (v.fx ? 'Apply inserts only to ' + layer.name : 'Master settings only') : base(v) + state;
+    for (const id of ['presetTone','presetGain','presetMatch']) $(id).hidden = !!layer;
     $('presetChain').hidden = !v.fx;
     $('presetChain').textContent = v.fx ? v.fx.map(x => effectLabel(x.slug)+(x.bypass ? ' (off)' : '')).join(' · ') : '';
     $('presetTone').textContent = (v.eqEnabled ? '' : 'EQ off · ') + 'Low ' + metric(v.low, true) +
@@ -292,7 +308,7 @@ export function bindPresets({profiles, current, apply, hasReference, pause}) {
       $('presetActive').textContent = label;
       $('presetActive').title = label;
     }
-    $('presetModified').hidden = !active || same(active.controls, current());
+    $('presetModified').hidden = !active || same(active.controls, master());
     if (dialog.open) controls();
   }
   function populate(pick) {
@@ -336,15 +352,16 @@ export function bindPresets({profiles, current, apply, hasReference, pause}) {
     message('This preset changed in another tab. Review your selection and try again.', true);
     (library.items.length ? menu : name).focus();
   }
-  function open() {
+  function open(target) {
     if (locked || document.querySelector('dialog[open]')) return;
+    layer = target;
     pause();
     ++ticket;
     reading = false;
     refresh();
     back();
     name.value = '';
-    populate(active);
+    populate(layer ? library.items.find(item => item.controls.fx) : active);
     dialog.showModal();
     // A software keyboard here covers import and library controls in Safari.
     if (!navigator.maxTouchPoints) (library.items.length ? menu : name).focus();
@@ -370,6 +387,8 @@ export function bindPresets({profiles, current, apply, hasReference, pause}) {
     $('presetActionTitle').textContent = heading;
     $('presetActionCopy').textContent = copy;
     $('presetConfirm').textContent = label;
+    if (layer && kind === 'update')
+      $('presetActionCopy').textContent = 'Replace only the saved inserts with the chain on ' + layer.name + '.';
     rename.value = naming ? item.name : '';
     if (naming) { rename.focus(); rename.select(); }
     else $('presetCancel').focus();
@@ -392,7 +411,7 @@ export function bindPresets({profiles, current, apply, hasReference, pause}) {
     $('bandNotes').replaceChildren();
     controls();
   }
-  function showBand(text = '', onLayer) {
+  function showBand(text = '', onLayer = layer?.apply) {
     action = {kind:'band', onLayer};
     $('bandUse').textContent = onLayer ? 'Save to layer' : 'Save & apply';
     message();
@@ -489,6 +508,7 @@ export function bindPresets({profiles, current, apply, hasReference, pause}) {
     reading = false;
     endBand();
     action = null;
+    layer = null;
   });
   dialog.addEventListener('cancel', event => {
     if (action) { event.preventDefault(); back(action.kind === 'band' ? $('presetBand') : menu); }
@@ -499,16 +519,24 @@ export function bindPresets({profiles, current, apply, hasReference, pause}) {
     event.preventDefault();
     if (locked || reading || action) return;
     try {
-      active = library.save(name.value, current());
+      if (layer && !layer.fx?.length) throw new Error('Add an insert first.');
+      const saved = library.save(name.value, current());
+      if (!layer) active = saved;
       name.value = '';
-      populate(active);
-      message('Saved “' + active.name + '”.');
+      populate(saved);
+      message('Saved “' + saved.name + '”.');
       menu.focus();
     } catch (error) { message(error.message, true, name); name.focus(); }
   };
   $('presetApply').onclick = () => {
     const item = checkedSelection();
     if (!item) return;
+    if (layer) {
+      const target = layer;
+      dialog.close();
+      target.apply(item);
+      return;
+    }
     active = item;
     dialog.close();
     apply(restorePreset(active.controls));
@@ -535,7 +563,8 @@ export function bindPresets({profiles, current, apply, hasReference, pause}) {
         if (active === item) active = pick;
         result = 'Renamed to “' + pick.name + '”.';
       } else {
-        active = pick = library.update(item, current());
+        pick = library.update(item, layer ? {...item.controls, fx:layer.fx} : current());
+        if (!layer || active === item) active = pick;
         result = 'Updated “' + pick.name + '”.';
       }
       back();
@@ -604,7 +633,7 @@ export function bindPresets({profiles, current, apply, hasReference, pause}) {
   return {
     sync,
     open,
-    openBandLab(onLayer) { if (open()) showBand('',onLayer); },
+    openBandLab(onLayer, target) { if (open(target)) showBand('',onLayer); },
     get active() { return !!active; },
     get effects() { return library.items.filter(x => x.controls.fx); },
     get selected() { return active; },

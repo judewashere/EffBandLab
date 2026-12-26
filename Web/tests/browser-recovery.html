@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EffBandLab project recovery</title>
+<style>
+  body { margin: 4vw; color-scheme: dark; background: #151618; color: #f5f4f1; font: 15px/1.6 system-ui }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; color: #99eac8 }
+  iframe { position: absolute; left: -500px; width: 390px; height: 800px }
+</style>
+<h1>Offline recovery</h1>
+<p>Local test server only. No microphone, audio output or personal files.</p>
+<pre id="log"></pre>
+<script type="module">
+// The disposable test host disables GETs after installation. A previously
+// cached app must still boot, save, restore in a fresh document and render.
+const log = document.getElementById('log');
+let frame, $, win;
+const say = text => log.textContent += text+'\n';
+const verify = (value,where) => { if (!value) throw new Error(where); };
+const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
+async function until(condition,label) {
+  const deadline = Date.now()+15000;
+  while (!condition()) {
+    if (Date.now()>deadline) throw new Error(label+' '+['message','backupError','backupState','activity']
+      .map(id=>$?.(id)?.textContent).join(' '));
+    await delay(40);
+  }
+}
+const hit = id => {
+  const el = $(id);
+  verify(el && !el.disabled && !el.hidden,'disabled '+id);
+  el.click();
+};
+const set = (id,value,event='input') => {
+  $(id).value = value;
+  $(id).dispatchEvent(new win.Event(event,{bubbles:true}));
+};
+const ready = () => until(()=>!$('export').disabled && !$('activity').textContent,'master render');
+const openPage = async () => {
+  frame?.remove();
+  frame = document.createElement('iframe');
+  frame.src = '../';
+  document.body.append(frame);
+  win = frame.contentWindow;
+  $ = name => frame.contentDocument.getElementById(name);
+  await until(()=>$('demo') && !$('demo').disabled,'offline boot');
+};
+async function network(mode) {
+  const response = await fetch('/_fixture/'+mode,{method:'POST'});
+  verify(response.ok,'test server mode');
+}
+async function run() {
+  verify(location.hostname==='127.0.0.1','Requires validation/check-safari.sh');
+  await navigator.serviceWorker.register('../service-worker.js',{scope:'../'});
+  await navigator.serviceWorker.ready;
+  await until(()=>navigator.serviceWorker.controller,'worker control');
+  say('Installed the packaged app');
+  await network('offline');
+  try {
+    verify((await fetch('../unavailable')).status===503,'offline simulation');
+    await openPage();
+    hit('demo'); await ready();
+    hit('showLayers'); hit('editInserts'); set('addEffect',13,'change'); await ready();
+    hit('routeMaster'); set('addEffect',1,'change'); await ready();
+    hit('backups'); hit('backupAuto');
+    await until(()=>$('backups').dataset.state==='saved','first save');
+    say('Saved dry track and both racks');
+    hit('closeBackups'); await delay(80);
+    set('intensity',36);
+    await ready();
+    await until(()=>$('backups').dataset.state==='saved','second save');
+    say('Autosaved new intensity');
+    await openPage();
+    await until(()=>$('backupList').querySelector('.restorePrevious'),'two local revisions');
+    hit('backupHome');
+    const restore = async previous => {
+      const key = previous ? '.restorePrevious' : '.restoreLatest';
+      const row = [...$('backupList').querySelectorAll('.recoveryRow')].find(x=>x.textContent.includes('Stereo test signal'));
+      row.querySelector(key).click();
+      await until(()=>!$('backupReview').hidden && !$('confirmReview').disabled,'restore review');
+      hit('confirmReview');
+      await until(()=>!$('backupDialog').open,'restore');
+      await ready();
+    };
+    await restore(false);
+    verify(+$('intensity').value===36,'latest intensity');
+    hit('editInserts');
+    verify($('fxList').textContent.includes('Gain'),'track insert');
+    hit('routeMaster');
+    verify($('fxList').textContent.includes('Compressor'),'master insert');
+    say('Reopened newest save offline');
+    hit('backups');
+    await restore(true);
+    verify(+$('intensity').value===50,'prior intensity');
+    say('Restored earlier save at 50%');
+    hit('backups');
+    win.HTMLAnchorElement.prototype.click = function() {};
+    hit('downloadBackup');
+    await until(()=>!$('backupReady').hidden,'portable backup');
+    const file = await (await fetch($('backupLink').href)).blob();
+    const magic = await file.slice(0,8).text();
+    verify(magic==='EBLPROJ1' && file.size>4608000,'backup payload');
+    say('Verified '+file.size+' backup bytes');
+  } finally {
+    frame?.remove();
+    await network('online');
+  }
+  say('All offline checks passed');
+}
+run().catch(error=>{log.style.color='#ffac90';say('FAIL '+error.message);});
+</script>
+</html>

@@ -1,4 +1,5 @@
 import { mediaInfo, playbackRange } from './engine/media-info.js';
+import { createLiveOutput } from './live.js';
 
 // Only the hosted build reads the asset by URL. build-web.py embeds the same
 // bytes for local files. In both cases the worker uses the studio's FLAC decoder.
@@ -158,8 +159,12 @@ export function playbackGain(source, target, enabled) {
 // Each take has its own gain envelope, allowing short linear crossfades without
 // changing the samples sent to export. No AudioContext is opened on page load.
 export class Preview {
-  constructor(update) {
+  constructor(update, {stopped, mode, error} = {}) {
     this.update = update;
+    this.stopped = stopped;
+    this.mode = mode;
+    this.error = error;
+    this.sequence = 0;
     this.cache = new WeakMap();
     this.offset = 0;
     this.loop = false;
@@ -167,21 +172,66 @@ export class Preview {
     this.ticket = 0;
     this.frame = 0;
   }
-  get duration() { return this.source ? this.source.left.length / this.source.sampleRate : 0; }
+  get duration() {
+    if (this.active?.live) return this.model.duration;
+    return this.source ? this.source.left.length / this.source.sampleRate : 0;
+  }
   get playing() { return !!this.active; }
+  get live() { return !!this.active?.live; }
   get time() {
     if (!this.active) return this.offset;
-    const now = this.context.currentTime - this.active.begin;
+    const now = Math.max(0, this.context.currentTime - this.active.begin);
     return this.loop ? now % this.duration : Math.min(now, this.duration);
+  }
+  release() {
+    clearTimeout(this.idle);
+    this.player?.close();
+    this.player = null;
+  }
+  configure(module, project, settings, original, level) {
+    const duration = Math.max(...project.items.map(c => c.offset +
+      c.track.left.length / c.track.sampleRate - c.trimStart - c.trimEnd));
+    this.model = {module, project, settings, original, level, duration, loop:this.loop};
+    if (this.live) {
+      try { this.player.configure(this.model); }
+      catch (e) { this.failed(e); }
+    }
+  }
+  failed(error) {
+    this.pause();
+    this.release();
+    this.noLive = true;
+    this.mode?.('rendered');
+    this.error?.(error);
+  }
+  finished() {
+    if (this.frame) cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    this.active = null;
+    if (this.player) this.idle = setTimeout(() => this.release(), 30000);
+    this.update();
+    this.stopped?.();
+  }
+  receive(data) {
+    if (data.error) return this.failed(new Error(data.error));
+    if (!this.live || this.active.id !== data.id) return;
+    if (data.ended) {
+      this.offset = this.duration;
+      this.finished();
+    } else this.active.begin = data.when - data.at;
   }
   load(source) {
     this.pause();
+    this.release();
+    this.model = null;
+    this.noLive = false;
     this.offset = 0;
     this.source = this.selected = source;
     this.cache = new WeakMap();
     this.update();
   }
-  // Crossfade to a newly rendered arrangement at the same playhead position.
+  // Measurements and recording guides may finish during a performance.
+  // Only the compatibility player needs a new source in that case.
   replace(source, take, match) {
     const at = this.time;
     this.source = source;
@@ -189,6 +239,7 @@ export class Preview {
     this.match = match;
     this.cache = new WeakMap();
     this.offset = at < this.duration ? at : this.loop ? at % this.duration : this.duration;
+    if (this.live) { this.update(); return; }
     if (this.active && this.offset >= this.duration) {
       this.pause();
       this.offset = this.duration;
@@ -199,13 +250,17 @@ export class Preview {
     if (!audio || (audio === this.selected && this.match === match)) return;
     this.selected = audio;
     this.match = match;
-    if (this.active) this.startAt();
+    if (this.active && !this.live) this.startAt();
   }
   setLoop(enabled) {
     // Pin the current time before changing from a wrapped timeline.
     const at = this.time;
     this.loop = enabled;
-    if (this.active) this.startAt(at);
+    if (this.model) this.model.loop = enabled;
+    if (this.live) {
+      this.active.begin = this.context.currentTime - at;
+      this.player.configure(this.model);
+    } else if (this.active) this.startAt(at);
   }
   seek(time) {
     if (!this.duration || !Number.isFinite(time)) return;
@@ -217,7 +272,13 @@ export class Preview {
     if (!this.context || this.context.state === 'closed') {
       const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
       if (!Context) throw new Error('Playback requires a browser with Web Audio.');
-      const context = this.context = new Context();
+      this.release();
+      const rate = this.model?.project.rate;
+      try {
+        this.context = new Context({latencyHint:'interactive',
+          ...(rate && rate <= 96000 ? {sampleRate:rate} : {})});
+      } catch { this.context = new Context(); }
+      const context = this.context;
       const splitter = context.createChannelSplitter(2);
       this.bus = context.createGain();
       this.bus.connect(context.destination);
@@ -241,6 +302,18 @@ export class Preview {
     const ticket = ++this.ticket;
     await this.unlock();
     if (ticket !== this.ticket) return;
+    clearTimeout(this.idle);
+    if (this.model && !this.noLive && !this.player) {
+      const player = await createLiveOutput(this.context, this.model.module, this.bus, data => this.receive(data));
+      if (ticket !== this.ticket) { player?.close(); return; }
+      this.player = player;
+      this.noLive = !player;
+    }
+    this.mode?.(this.player?.mode || 'rendered');
+    if (this.player) {
+      try { this.player.configure(this.model); }
+      catch (error) { this.failed(error); return; }
+    }
     this.startAt(this.offset >= this.duration ? 0 : this.offset);
     const tick = () => {
       if (!this.active) return;
@@ -252,10 +325,10 @@ export class Preview {
   pause() {
     ++this.ticket;
     this.offset = this.time;
-    if (this.active) this.fadeOut(this.context.currentTime);
-    if (this.frame) cancelAnimationFrame(this.frame);
-    this.frame = 0;
-    this.update();
+    if (!this.active) return;
+    if (this.live) this.player.stop();
+    else this.fadeOut(this.context.currentTime);
+    this.finished();
   }
   fadeOut(now) {
     const { node, envelope, gain, start } = this.active;
@@ -268,6 +341,13 @@ export class Preview {
   }
   startAt(offset) {
     const ctx = this.context, take = this.selected;
+    if (this.player) {
+      const id = ++this.sequence;
+      this.active = {live:true, id, begin:ctx.currentTime - offset};
+      this.player.start(offset, id);
+      this.update();
+      return;
+    }
     let audio = this.cache.get(take);
     if (!audio) {
       try {
@@ -295,11 +375,8 @@ export class Preview {
       node.disconnect();
       envelope.disconnect();
       if (this.active?.node !== node) return;
-      this.active = null;
       this.offset = this.duration;
-      cancelAnimationFrame(this.frame);
-      this.frame = 0;
-      this.update();
+      this.finished();
     };
     node.start(start, at);
     if (this.active) this.fadeOut(start);

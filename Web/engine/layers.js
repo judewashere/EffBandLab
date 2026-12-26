@@ -43,14 +43,14 @@ export function planLayers(layers, sampleRate, maxFrames) {
     const gain = 10 ** (gainDb / 20);
     const gainL = gain * (1 - Math.max(0, pan)), gainR = gain * (1 + Math.min(0, pan));
     clips.push({index: sources.length, start, length, trim, inputFrames, inputRate,
-      gainL, gainR, muted, solo, fx: snapshotFx(fx)});
+      gainL, gainR, muted, solo, fx: snapshotFx(item.fxBypass ? null : fx)});
     sources.push(source);
     frames = Math.max(frames, start + length);
   }
   const solo = clips.some(clip => clip.solo);
   const active = clips.filter(clip => !clip.muted && (!solo || clip.solo));
   checkMemory(frames * (active.length > 1 ? 3 : 1));
-  return {sources, plan: {sampleRate, frames, active}};
+  return {sources, clips, plan: {sampleRate, frames, active}};
 }
 
 // Accumulate overlapping clips in double precision. Only pages awaiting a

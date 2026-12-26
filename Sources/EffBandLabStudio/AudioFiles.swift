@@ -9,6 +9,9 @@ import EffBandLabCore
 /// Immutable, owned by this object. All engine calls exposed here only read its samples.
 final class StereoPCM: @unchecked Sendable {
     let handle: OpaquePointer
+    // The engine protects playback by bounding wild input to ±64. Only
+    // backups outside this range retain their input planes for exact re-save.
+    let archivePlanes: (left: [Float], right: [Float])?
     var rate: Double { ebl_audio_sample_rate(handle) }
     var frames: Int { Int(ebl_audio_frames(handle)) }
     var duration: Double { Double(frames) / rate }
@@ -21,15 +24,17 @@ final class StereoPCM: @unchecked Sendable {
     #endif
 
     /// Takes ownership of a newly created engine buffer.
-    init(taking handle: OpaquePointer?) throws {
+    init(taking handle: OpaquePointer?, archivePlanes: (left: [Float], right: [Float])? = nil) throws {
         guard let handle else { throw StudioError("There isn't enough memory for this track.") }
         self.handle = handle
+        self.archivePlanes = archivePlanes
     }
 
-    convenience init(left: [Float], right: [Float], rate: Double) throws {
+    convenience init(left: [Float], right: [Float], rate: Double, preserveArchive: Bool = false) throws {
         guard !left.isEmpty, left.count == right.count, left.count <= Self.frameLimit,
               (8000...384000).contains(rate) else { throw StudioError("Invalid audio format or length.") }
-        try self.init(taking: ebl_audio_create(left, right, Int64(left.count), rate))
+        try self.init(taking: ebl_audio_create(left, right, Int64(left.count), rate),
+                      archivePlanes: preserveArchive ? (left, right) : nil)
     }
 
     deinit { ebl_audio_free(handle) }
@@ -179,7 +184,8 @@ final class StereoPCM: @unchecked Sendable {
         let active = stages.filter { !$0.bypass }
         guard !active.isEmpty else { return self }
         let rows = active.flatMap(\.values)
-        let result = ebl_apply_fx(handle, rows, Int32(active.count), { _, _ in Task.isCancelled ? 0 : 1 }, nil)
+        // Leave floating-point headroom between the two racks and the limiter.
+        let result = ebl_apply_fx_headroom(handle, rows, Int32(active.count), { _, _ in Task.isCancelled ? 0 : 1 }, nil)
         guard let result else {
             try Task.checkCancellation()
             throw StudioError("Couldn’t render these effects. Try bypassing a stage or using a shorter track.")

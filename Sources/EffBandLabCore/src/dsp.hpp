@@ -144,6 +144,62 @@ struct FilterBank {
   }
 };
 
+struct LiveRamp {
+  double value = 0, target = 0, delta = 0;
+  int left = 0;
+  void set(double v, int frames) {
+    if (!frames) { target = value = v; left = 0; }
+    else if (v != target) { target = v; left = frames; delta = (v - value) / frames; }
+  }
+  double next() {
+    if (left && !--left) value = target;
+    else if (left) value += delta;
+    return value;
+  }
+};
+
+// Two fixed filter banks let a live EQ move to new coefficients without
+// interpolating high-Q poles or reinterpreting delay state at a new frequency.
+// Unchanged sections keep their state. No arrays grow during an edit.
+template<int N> class LiveFilters {
+public:
+  void set(const Coeffs *coefficients, int count, int fade) {
+    bool changed = count != count_;
+    for (int i = 0; !changed && i < count; ++i) changed = !same(coefficients[i], now_[i][0].c);
+    if (fade && !changed) return;
+    oldCount_ = count_;
+    for (int i = 0; i < oldCount_; ++i)
+      for (int c = 0; c < 2; ++c) old_[i][c] = now_[i][c];
+    for (int i = 0; i < count; ++i)
+      if (!fade || i >= count_ || !same(coefficients[i], now_[i][0].c))
+        now_[i][0] = now_[i][1] = Biquad(coefficients[i]);
+    count_ = count;
+    remaining_ = duration_ = fade;
+  }
+  void tick(double &l, double &r) {
+    double a = l, b = r;
+    for (int i = 0; i < count_; ++i) {
+      l = now_[i][0].tick(l);
+      r = now_[i][1].tick(r);
+    }
+    if (remaining_) {
+      for (int i = 0; i < oldCount_; ++i) {
+        a = old_[i][0].tick(a);
+        b = old_[i][1].tick(b);
+      }
+      const double w = double(remaining_--) / duration_;
+      l += w * (a - l);
+      r += w * (b - r);
+    }
+  }
+private:
+  static bool same(const Coeffs &a, const Coeffs &b) {
+    return a.b0 == b.b0 && a.b1 == b.b1 && a.b2 == b.b2 && a.a1 == b.a1 && a.a2 == b.a2;
+  }
+  Biquad now_[N][2], old_[N][2];
+  int count_ = 0, oldCount_ = 0, remaining_ = 0, duration_ = 0;
+};
+
 // ---- three-band Linkwitz-Riley crossover (24 dB/oct) ----
 // low + mid + high is all-pass: flat magnitude.
 struct Crossover3 {
@@ -195,13 +251,14 @@ inline double compressorGainDb(double levelDb, double thresholdDb, double ratio,
 // input; feedback detects its own previous output.
 class Compressor {
 public:
-  void prepare(const CompParams &p, double sampleRate, bool feedback = false) {
+  void prepare(const CompParams &p, double sampleRate, bool feedback = false, bool keep = false) {
     p_ = p;
     feedback_ = feedback;
     att_ = onePole(p.attackMs / 1000.0, sampleRate);
     rel_ = onePole(p.releaseMs / 1000.0, sampleRate);
     det_ = onePole(std::clamp(p.attackMs / 1000.0, 0.005, 0.05), sampleRate);
     makeup_ = dbToLin(p.makeupDb);
+    if (keep) return;
     power_ = 0;
     gr_ = 0;
     lin_ = 1;
@@ -231,12 +288,16 @@ private:
 // below threshold the signal passes through bit-exact.
 class DynamicCut {
 public:
-  void prepare(double sampleRate, double freq, double q, double thresholdDb, double ratio) {
+  void prepare(double sampleRate, double freq, double q, double thresholdDb, double ratio,
+               bool keep = false) {
     active_ = ratio > 1.0001;
-    for (auto &b : bp_) { b.c = Coeffs::design(Filter::BandPass, sampleRate, freq, 0, q); b.reset(); }
+    for (auto &b : bp_) {
+      b.c = Coeffs::design(Filter::BandPass, sampleRate, freq, 0, q);
+      if (!keep) b.reset();
+    }
     CompParams p;
     p.thresholdDb = thresholdDb; p.ratio = ratio; p.kneeDb = 4; p.attackMs = 1; p.releaseMs = 60;
-    comp_.prepare(p, sampleRate);
+    comp_.prepare(p, sampleRate, false, keep);
   }
   inline void tick(double &l, double &r) {
     if (!active_) return;
@@ -255,7 +316,7 @@ private:
 // Raises or lowers attacks and tails by comparing fast and slow envelopes.
 class TransientShaper {
 public:
-  void prepare(double sampleRate, double attackDb, double sustainDb) {
+  void prepare(double sampleRate, double attackDb, double sustainDb, bool keep = false) {
     attack_ = attackDb;
     sustain_ = sustainDb;
     active_ = std::fabs(attackDb) > 1e-6 || std::fabs(sustainDb) > 1e-6;
@@ -264,6 +325,7 @@ public:
     r_ = onePole(0.080, sampleRate);
     sr_ = onePole(0.300, sampleRate);
     smooth_ = onePole(0.001, sampleRate);
+    if (keep) return;
     fast_ = slow_ = shortT_ = longT_ = 0;
     g_ = 0;
   }
@@ -340,10 +402,17 @@ struct Poly4 {
   int delay() const { return (T - 1) / 2; } // base-rate samples, one direction
 };
 
+// At a fixed stream rate, resetting histories overwrites existing storage.
+// This keeps resets independent of vector::assign's allocation policy.
+template<class T> inline void initializeHistory(std::vector<T> &dst, int n, T value) {
+  if (dst.size() != size_t(n)) dst.assign(n, value);
+  else for (T &v : dst) v = value;
+}
+
 // History buffer that keeps a contiguous window of the most recent samples.
 class History {
 public:
-  void resize(int n) { n_ = n; buf_.assign(2 * n, 0.0); pos_ = 0; }
+  void resize(int n) { n_ = n; initializeHistory(buf_, 2 * n, 0.0); pos_ = 0; }
   inline void push(double x) {
     pos_ = (pos_ == 0 ? n_ : pos_) - 1;
     buf_[pos_] = buf_[pos_ + n_] = x;
@@ -428,9 +497,13 @@ inline double softClip(double x, double knee, double ceiling) {
 class ColourStage {
 public:
   static constexpr int kTaps = 49; // 193-tap filter: 24 samples each way
-  void prepare(const ColourParams &p, double sampleRate, const Poly4 *filter) {
+  void prepare(const ColourParams &p, double sampleRate, const Poly4 *filter, bool keep = false) {
+    const bool preserve = keep && active_ == p.active();
     p_ = p;
     active_ = p.active();
+    ceiling_ = dbToLin(std::min(p.clipDb, 0.0));
+    knee_ = ceiling_ * dbToLin(-3);
+    if (preserve) return;
     latency_ = 2 * filter->delay();
     for (int c = 0; c < 2; ++c) {
       up_[c].prepare(filter);
@@ -439,11 +512,9 @@ public:
       exIn_[c] = Biquad(hp);
       exOut_[c] = Biquad(hp);
       dc_[c] = Biquad(Coeffs::design(Filter::HighPass, sampleRate, 5.0, 0, 0.707));
-      delay_[c].assign(latency_, 0.0);
+      initializeHistory(delay_[c], latency_, 0.);
     }
     pos_ = 0;
-    ceiling_ = dbToLin(std::min(p.clipDb, 0.0));
-    knee_ = ceiling_ * dbToLin(-3);
   }
   int latency() const { return latency_; }
   inline void tick(double &l, double &r) {
@@ -599,20 +670,22 @@ private:
 // reaches the output.
 class Limiter {
 public:
-  void prepare(double sampleRate, double ceilingDb, double releaseSeconds, const Poly4 *tpFilter) {
+  void prepare(double sampleRate, double ceilingDb, double releaseSeconds, const Poly4 *tpFilter,
+               bool keep = false) {
     ceiling_ = dbToLin(ceilingDb);
     L_ = std::max(8, static_cast<int>(std::lround(0.002 * sampleRate)));
     tpDelay_ = tpFilter->delay();
     // Release coefficient: the envelope closes 99% of the gap (two decades)
     // every `releaseSeconds`.
     release_ = std::pow(10.0, -2.0 / (sampleRate * std::max(releaseSeconds, 0.001)));
+    if (keep) return;
     for (int c = 0; c < 2; ++c) {
       tp_[c].prepare(tpFilter);
-      audio_[c].assign(latency(), 0.0);
+      initializeHistory(audio_[c], latency(), 0.);
     }
-    qv_.assign(L_ + 1, 1.0);
-    qi_.assign(L_ + 1, 0);
-    box_.assign(L_, 1.0);
+    initializeHistory(qv_, L_ + 1, 1.);
+    initializeHistory(qi_, L_ + 1, int64_t(0));
+    initializeHistory(box_, L_, 1.);
     boxSum_ = L_;
     head_ = tail_ = 0;
     count_ = 0;

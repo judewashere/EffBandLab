@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EffBandLab live audio checks</title>
+<style>
+  body { margin: 4vw; color-scheme: dark; background: #151618; color: #f5f4f1; font: 15px/1.6 system-ui }
+  button { font: inherit; padding: 12px }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere }
+  [data-verdict=pass] { color: #99eac8 }
+  [data-verdict=fail] { color: #ffac90 }
+</style>
+<h1>Live audio checks</h1>
+<p>Synthetic inputs only. The graph is muted before connection to the output. No recording device or downloads.</p>
+<button id="start" disabled>Run live checks</button>
+<pre id="report" role="status"></pre>
+<script type="module">
+import {createMasteringEngine} from '../engine/index.js';
+import {createLiveOutput,createSamplerMonitor} from '../live.js';
+import {createSampleEditor,createSampler,bounceSampler} from '../engine/sampler.js';
+
+const button = document.getElementById('start'), log = document.getElementById('report');
+const line = text => { log.textContent += text+'\n'; };
+const sleep = n => new Promise(resolve => setTimeout(resolve,n));
+function check(pass,reason) { if (!pass) throw new Error(reason); }
+const gain = db => [{values:[1,db,0,0,0,0,0,0,0,0,1,0]}];
+
+button.disabled = false;
+button.onclick = async () => {
+  button.disabled = true;
+  log.textContent = '';
+  let engine, ctx, player, instrument, monitor, failure, clocks = 0;
+  try {
+    const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
+    ctx = new Context({latencyHint:'interactive'});
+    const silent = ctx.createGain(), meter = ctx.createAnalyser();
+    silent.gain.value = 0;
+    meter.fftSize = 1024;
+    meter.connect(silent);
+    silent.connect(ctx.destination);
+    await ctx.resume();
+    const data = new Float32Array(meter.fftSize);
+    const rate = ctx.sampleRate;
+    function peak() {
+      if (failure) throw failure;
+      meter.getFloatTimeDomainData(data);
+      let p = 0;
+      for (const v of data) p = Math.max(p,Math.abs(v));
+      return p;
+    }
+    async function expect(test, description) {
+      let last = 0;
+      for (let i = 0; i < 100; ++i) {
+        await sleep(30);
+        if (test(last = peak())) { line(description+' · '+last.toFixed(4)); return; }
+      }
+      throw new Error(description+' · observed '+last);
+    }
+    engine = await createMasteringEngine();
+    const mono = Float32Array.from({length:rate},(_,i) => .125*Math.sin(i*2*Math.PI*375/rate));
+    const track = {left:mono,right:mono,sampleRate:rate,channels:1};
+    const before = mono.slice();
+    const clip = {id:1,track,fx:gain(20*Math.log10(2))};
+    const project = {items:[clip],rate};
+    const settings = {...engine.defaults,auto_gain:0,input_gain_db:0,bypass:1,fx:gain(-20*Math.log10(2))};
+    player = await createLiveOutput(ctx,engine.module,meter,data => {
+      if (data.error) failure = new Error(data.error);
+      else if (data.id === 1 && Number.isFinite(data.at)) ++clocks;
+    });
+    check(player,'No live Web Audio backend');
+    line('Live '+player.mode+' at '+rate+' Hz');
+    function route(original = false) { player.configure({project,settings,original,level:1,loop:true}); }
+    route();
+    player.start(0,1);
+    await expect(v => Math.abs(v-.125)<.002,'Track boost and master cut cancel');
+    route(true);
+    await expect(v => Math.abs(v-.25)<.002,'A retains the track insert');
+    clip.fxBypass = true;
+    route();
+    await expect(v => Math.abs(v-.0625)<.002,'B retains the master insert');
+    clip.fxBypass = false;
+    clip.fx = gain(-18);
+    settings.bypass = 0;
+    settings.input_gain_db = -16;
+    route();
+    await expect(v => v > 1e-5 && v < .015,'Master profile live');
+    settings.input_gain_db = 14;
+    route();
+    await expect(v => v > .025,'Live gain change');
+    clip.muted = true;
+    route();
+    await expect(v => v < .0001,'Muted transport');
+    check(clocks > 1,'No advancing audio clock');
+    player.stop();
+    player.close();
+    player = null;
+
+    const edit = createSampleEditor(track);
+    edit.select(241,12010);
+    edit.edit('reverse');
+    edit.edit('fadeOut');
+    check(edit.undo() && edit.redo(),'Sample history');
+    const sample = edit.selection(false);
+    const options = {root:60,loop:true,release:.05,gainDb:-6};
+    settings.bypass = 1;
+    settings.fx = gain(-20*Math.log10(2));
+    clip.muted = false;
+    clip.fx = gain(-20*Math.log10(2));
+    monitor = await createSamplerMonitor(ctx,{module:engine.module,project,settings},clip,meter,e=>{failure=e;});
+    instrument = createSampler(ctx,monitor.input,{auditionOutput:meter});
+    instrument.setSample(track,{loop:true});
+    instrument.noteOn('probe',60);
+    await expect(v => Math.abs(v-.03125)<.0005,'Keyboard through both racks');
+    instrument.panic();
+    await expect(v => v < .0001,'Monitor stopped');
+    instrument.noteOn('audition',60,1,{audition:true});
+    await expect(v => Math.abs(v-.125)<.002,'Raw slice audition');
+    instrument.panic();
+    instrument.setSample(sample,options);
+    instrument.startRecording();
+    for (const key of [60,63,67,72]) instrument.noteOn(key,key,.6);
+    check(instrument.activeCount === 4,'Missing a voice');
+    await expect(v => v > .02,'Four-key chord');
+    await sleep(310);
+    instrument.allNotesOff();
+    const take = instrument.stopRecording();
+    check(take.notes.length === 4 && take.notes.every(n => n.duration >= .25),'Truncated performance');
+    await expect(v => v < 1e-5,'Envelope release');
+    const bounce = await bounceSampler(sample,take.notes,options,{sampleRate:rate,duration:take.duration});
+    check(bounce.left.length >= rate*.3 && bounce.left.some(x => Math.abs(x)>.02),'Missing performed audio');
+    check(mono.every((v,i) => before[i] === v),'Original PCM changed');
+    line('Performance bounced · '+bounce.left.length+' frames');
+    log.dataset.verdict = 'pass';
+    line('All live checks passed');
+  } catch (e) {
+    log.dataset.verdict = 'fail';
+    line('FAIL '+e.message);
+  } finally {
+    instrument?.dispose();
+    monitor?.close();
+    player?.close();
+    engine?.dispose();
+    if (ctx) await ctx.close();
+    button.disabled = false;
+  }
+};
+</script>
+</html>

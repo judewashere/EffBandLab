@@ -81,7 +81,7 @@ try {
   }
   for (const other of ['blob:local-user-track', 'file:///mix.wav', scope + 'recording.wav', scope + 'demo/other.flac',
                         'https://www.bandlab.com/api/v1.3/effect-presets/example',
-                        scope + 'codec-source.zip', 'https://unrelated.invalid/studio/engine/index.js']) {
+                        scope + 'codec-source.zip', scope + 'voice.eblproj', 'https://unrelated.invalid/studio/engine/index.js']) {
     assert.equal(route(other), undefined);
   }
   console.log('Packaged service worker ' + version + ' verified with ' + entries.size +

@@ -3,12 +3,13 @@
 #include "analysis.hpp"
 #include "engine.hpp"
 #include "fx.hpp"
+#include "live.hpp"
 #include "match.hpp"
 
 namespace {
 ebl::Audio source, processed, temporary;
 const ebl::Audio &feed() { return processed.frames() ? processed : source; }
-double fxRows[EBL_FX_MAX_STAGES * EBL_FX_STRIDE]{};
+double fxRows[EBL_LIVE_MAX_STAGES * EBL_FX_STRIDE]{};
 ebl_stats stats{};
 constexpr int controls = 13;
 double values[controls + EBL_MATCH_BANDS]{};
@@ -74,13 +75,51 @@ EXPORT(analyzeSource) const ebl_stats *analyzeSource() {
 EXPORT(autoGainDb) double autoGainDb() { return ebl::autoInputGainDb(ebl::samplePeak(feed())); }
 EXPORT(fxParameters) double *fxParameters() { return fxRows; }
 EXPORT(fxValid) int fxValid(int count) { return ebl::fx::valid(fxRows, count); }
+
+// Live monitoring owns an isolated module instance. Prepare off the render
+// path, then reuse the same PCM views and update at quantum boundaries.
+namespace {
+alignas(ebl::Live) unsigned char liveStorage[sizeof(ebl::Live)];
+ebl::Live *live = nullptr;
+float livePCM[2][EBL_LIVE_MAX_FRAMES];
+}
+EXPORT(liveLeft) float *liveLeft() { return livePCM[0]; }
+EXPORT(liveRight) float *liveRight() { return livePCM[1]; }
+EXPORT(liveCapacity) int liveCapacity() { return EBL_LIVE_MAX_FRAMES; }
+EXPORT(liveLatency) int liveLatency() { return live ? live->latency() : 0; }
+EXPORT(liveEstimateLatency) int liveEstimateLatency(int count, double rate, int master) {
+  return ebl::Live::estimate(rate, fxRows, count, master && !settings().bypass);
+}
+EXPORT(liveRelease) void liveRelease() {
+  if (live) { live->~Live(); live = nullptr; }
+}
+EXPORT(livePrepare) int livePrepare(int count, double rate, int master, double gain) {
+  if (!ebl::Live::validGain(gain) || liveEstimateLatency(count, rate, master) < 0) return 0;
+  const auto s = settings();
+  liveRelease();
+  live = new (liveStorage) ebl::Live;
+  return live->prepare(rate, fxRows, count, master ? &s : nullptr, gain);
+}
+EXPORT(liveUpdate) int liveUpdate(int count, int master, double gain) {
+  const auto s = settings();
+  return live && live->update(fxRows, count, master ? &s : nullptr, gain);
+}
+EXPORT(liveReset) void liveReset() { if (live) live->reset(); }
+EXPORT(liveProcess) int liveProcess(int frames) {
+  return live && live->process(livePCM[0], livePCM[1], frames);
+}
+EXPORT(liveProcessFinite) int liveProcessFinite(int frames, int inputRemaining) {
+  return live && live->process(livePCM[0], livePCM[1], frames, inputRemaining);
+}
 // Standalone processing uses the caller's scratch slot. Neither the original
 // nor the current mastering feed is replaced by a layer conversion.
-EXPORT(applyFx) int applyFx(int count) {
+static int processScratch(int count, bool normalize) {
   if (!fxValid(count) || !temporary.frames()) return 0;
   ebl::sanitize(temporary);
-  return ebl::fx::apply(temporary, fxRows, count, reportProgress);
+  return ebl::fx::apply(temporary, fxRows, count, reportProgress, normalize);
 }
+EXPORT(applyFx) int applyFx(int count) { return processScratch(count, true); }
+EXPORT(applyFxHeadroom) int applyFxHeadroom(int count) { return processScratch(count, false); }
 EXPORT(resampleScratch) int resampleScratch(double rate, int frameLimit) {
   if (!temporary.frames() || !(rate >= 8000 && rate <= 384000) || frameLimit < 1 ||
       std::llround(temporary.frames() * (rate / temporary.sampleRate)) > frameLimit) return 0;
@@ -93,16 +132,18 @@ EXPORT(resampleScratch) int resampleScratch(double rate, int frameLimit) {
 }
 // Cache before loading a reference. This order lets the freestanding
 // allocator recycle all scratch storage above the two persistent tracks.
-EXPORT(cacheSourceFx) int cacheSourceFx(int count) {
+static int cacheFx(int count, bool normalize) {
   if (!fxValid(count) || !source.frames()) return 0;
   temporary = {};
   processed = {};
   if (!count) return 1;
   processed = source;
-  if (ebl::fx::apply(processed, fxRows, count, reportProgress)) return 1;
+  if (ebl::fx::apply(processed, fxRows, count, reportProgress, normalize)) return 1;
   processed = {};
   return 0;
 }
+EXPORT(cacheSourceFx) int cacheSourceFx(int count) { return cacheFx(count, true); }
+EXPORT(cacheSourceFxHeadroom) int cacheSourceFxHeadroom(int count) { return cacheFx(count, false); }
 EXPORT(render) const ebl_stats *render() {
   temporary = {};
   temporary = ebl::render(feed(), settings(), reportProgress);

@@ -1,8 +1,7 @@
 // Preview playback with instant original/mastered comparison.
 //
-// The audio thread does no mastering: a background thread renders "takes"
-// (starting at the playhead so changes are heard quickly) and publishes them;
-// render() only copies samples. render() never allocates, locks or blocks.
+// A background thread renders offline takes. An optional live processor
+// can override that feed. render() never allocates, locks or blocks.
 #pragma once
 
 #include "../include/effbandlab.h"
@@ -15,6 +14,8 @@
 #include <vector>
 
 namespace ebl {
+
+struct LayerPlan;
 
 // Mastered audio for [begin, end). `end` only grows while a take is rendering,
 // and samples below it are never written again.
@@ -70,10 +71,14 @@ public:
   void setLoop(bool l) { loop_.store(l); }
   void setLevelMatch(bool m) { levelMatch_.store(m); }
   void meters(ebl_meters &out) const;
+  bool setLive(const double *stages, int count, const ebl_settings *master, double gain,
+               const LayerPlan *layers = nullptr);
+  void clearLive();
+  int liveLatency() const;
 
   uint64_t request() { return ++latest_; }
   bool master(const ebl_settings &s, uint64_t request, ebl_stats *stats, int buckets, float *mins,
-              float *maxs, const Audio *input = nullptr);
+              float *maxs, const Audio *input = nullptr, const Audio *comparison = nullptr);
 
 private:
   struct Source {
@@ -94,11 +99,16 @@ private:
   // writing after its take has been dropped here.
   std::vector<std::shared_ptr<Take>> takes_;
   uint64_t nextId_ = 0;
+  struct LiveSlot;
+  std::shared_ptr<LiveSlot> liveOwner_, oldOwner_;
+  std::atomic<LiveSlot *> live_{nullptr}, oldLive_{nullptr};
+  void publishLive(std::shared_ptr<LiveSlot> next);
+  void primeJumpLocked(int64_t requested, bool running);
 
   // shared with the audio thread
   std::atomic<const Audio *> audio_{nullptr};
-  // The only takes render() ever dereferences are these two, loaded at the
-  // start of each call.
+  // Render() takes atomic snapshots of the active and previous offline and
+  // live feeds. Control-side reclamation waits for the current render epoch.
   std::atomic<Take *> current_{nullptr}, previous_{nullptr};
   std::atomic<uint64_t> epoch_{0}; // odd while render() is running
   std::atomic<uint64_t> latest_{0};
@@ -111,6 +121,7 @@ private:
 
   // audio thread only
   LiveMeter meter_;
+  LiveRamp liveMatch_;
   // Keep IDs across callbacks, never pointers into reclaimed takes.
   uint64_t playingId_ = 0, fadeId_ = 0;
   int fadeLeft_ = 0, fadeLength_ = 441;

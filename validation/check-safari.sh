@@ -1,6 +1,6 @@
 #!/bin/bash
 # Functional iOS checks on a disposable iPhone. The test local server exposes
-# only the packaged site, two test pages and their preset. It opens no mic.
+# only the packaged site, four test pages and their preset. It opens no mic.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
@@ -32,7 +32,7 @@ cleanup() {
 trap cleanup EXIT
 mkdir -p "$work/host/Web/tests" "$work/host/docs"
 unzip -q dist/EffBandLab-Web.zip -d "$work/host/Web"
-cp Web/tests/browser-{audio,inputs}.html "$work/host/Web/tests/"
+cp Web/tests/browser-{audio,inputs,live,recovery}.html "$work/host/Web/tests/"
 cp docs/Shoreline-Voice.effbandlab.json "$work/host/docs/"
 cp -R Tests/iOS/Safari/. "$work/"
 cd "$work"
@@ -41,6 +41,16 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import os
 os.chdir('host')
 class Handler(SimpleHTTPRequestHandler):
+    def do_POST(self):
+        if self.path not in ('/_fixture/offline', '/_fixture/online'):
+            return self.send_error(404)
+        self.server.offline = self.path == '/_fixture/offline'
+        self.send_response(204)
+        self.end_headers()
+    def do_GET(self):
+        if getattr(self.server, 'offline', False):
+            return self.send_error(503, 'Offline recovery test')
+        super().do_GET()
     def end_headers(self):
         self.send_header('Permissions-Policy', 'microphone=(), camera=()')
         self.send_header('Cache-Control', 'no-store')
@@ -71,5 +81,7 @@ print("Passed Safari",sys.argv[1])
 ' "$1"
 }
 check_safari_flow Studio "${public:-$origin}"
+check_safari_flow Live "${origin}tests/browser-live.html"
 check_safari_flow Audio "${origin}tests/browser-audio.html"
 check_safari_flow Inputs "${origin}tests/browser-inputs.html"
+check_safari_flow Recovery "${origin}tests/browser-recovery.html"

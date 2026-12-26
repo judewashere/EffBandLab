@@ -6,7 +6,7 @@ Start with the [local web build](README.md#run-from-source). For native work, us
 
 1. Try the built-in demo or a generated signal. Note the operating system, app or browser version, steps and expected result.
 2. For an audio change, keep the sample rate, channels, length, processing settings and expected tolerance with the test. Explain whether the difference is audible, measurable or both.
-3. Keep private recordings, preset links, paths and device identifiers out of reports. Use the [private reporting process](SECURITY.md) for security issues.
+3. Keep project backups, private recordings, preset links, paths and device identifiers out of reports. Use the [private reporting process](SECURITY.md) for security issues.
 
 ## Code map
 
@@ -15,7 +15,7 @@ Start with the [local web build](README.md#run-from-source). For native work, us
 | `Sources/EffBandLabCore` | Shared C++20 engine, C API and capture buffers |
 | `Sources/EffBandLabStudio` and `Apple` | SwiftUI, device routing, codecs, app resources and entitlements |
 | `Sources/effbandlab-cli` | Command-line rendering and analysis |
-| `Web/engine` | Freestanding WebAssembly build, worker, recorder and layers |
+| `Web/engine` | WebAssembly, live mixer, worker, recorder, sampler, project format and local recovery |
 | `Web/codecs` | MP3, M4A, encoder bindings and notices |
 | `Web/tests`, `Tests` and `validation` | Browser, Apple and DSP checks |
 
@@ -35,10 +35,16 @@ npm ci --prefix Web/tests --ignore-scripts
 node Web/tests/microphones.mjs
 node Web/tests/recorder.mjs
 node Web/tests/layers.mjs
+node Web/tests/live.mjs
+node Web/tests/live-resample.mjs
+node Web/tests/sampler.mjs
+node Web/tests/project.mjs
+node Web/tests/recovery.mjs
+node Web/tests/studio.mjs
 node Web/tests/cache.mjs
 ```
 
-Use `npm test --prefix Web/tests` for the full browser suite after running the web build. See [Apple and codec tests](docs/VERIFICATION.md#repeat-the-checks) for native fixtures. Rebuild the checked-in WebAssembly module after an engine edit with `scripts/build-wasm.sh`. Run `python3 scripts/build-web.py` to update generated Apple resources after changing the original JavaScript or notices.
+Use `npm test --prefix Web/tests` for the full browser suite after running the web build. For portable file changes run the [project exchange tests](docs/PROJECTS.md#file-format-for-contributors). See [Apple and codec tests](docs/VERIFICATION.md#repeat-the-checks) for native fixtures. Rebuild the checked-in WebAssembly module after an engine edit with `scripts/build-wasm.sh`. Run `python3 scripts/build-web.py` to update generated Apple resources after changing the original JavaScript or notices.
 
 Stage the intended changes and run `python3 scripts/check-source.py --git` to compare the Git index with the source package. The source list intentionally limits file types, assets and JSON. Review new files before expanding it. Check the actual diff as well.
 

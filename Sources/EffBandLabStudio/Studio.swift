@@ -9,11 +9,32 @@ import EffBandLabCore
     fileprivate(set) var reference: Reference?
     fileprivate(set) var mix: Mix?
     var controls = Controls() {
-        didSet { if oldValue != controls { schedule() } }
+        didSet {
+            if oldValue.fx != controls.fx { bypassedMaster = nil }
+            if oldValue != controls && !restoringBackup { schedule() }
+        }
     }
+    // Portable presets describe the master. Each track owns its own rack.
+    private var pendingInserts: [FXStage] = []
+    private var bypassedMaster: [FXStage]?
+    @ObservationIgnored private var restoringBackup = false
+    private(set) var arrangement = Arrangement()
+    var inserts: [FXStage] { arrangement.selected?.inserts ?? pendingInserts }
+    var comparison: String { arrangement.mixed ? "Mix" : "Original" }
+    var showLayers = false
+    var nextLayerTool: LayerTool?
+    var pendingReplacement: TrackSource?
+    var backups: BackupSession? {
+        didSet { if oldValue !== backups { oldValue?.cancel() } }
+    }
+    @ObservationIgnored private var editGroup: String?
+    @ObservationIgnored private var editTime = ContinuousClock.now
     let presets: PresetLibrary
     private var presetSelection: UUID?
-    init(presets: PresetLibrary = .shared) { self.presets = presets }
+    init(presets: PresetLibrary = .shared, output: any PreviewOutput = AudioOutput()) {
+        self.presets = presets
+        self.output = output
+    }
 
     var selectedPreset: NamedPreset? {
         guard let presetSelection else { return nil }
@@ -25,7 +46,13 @@ import EffBandLabCore
     }
     var original = false { didSet { track?.player.original(original) } }
     var looping = false { didSet { track?.player.loop(looping) } }
-    var levelMatch = false { didSet { track?.player.levelMatch(levelMatch) } }
+    var levelMatch = false {
+        didSet {
+            track?.player.levelMatch(levelMatch)
+            if levelMatch && mix?.unmeasured != nil && !updating { schedule(immediate: true) }
+        }
+    }
+    private(set) var liveReady = false
     private(set) var playing = false
     private(set) var position = 0.0
     private(set) var meterLeft = -120.0
@@ -40,6 +67,10 @@ import EffBandLabCore
     var showingSave = false
     var filename = ""
     var showOptions = false
+    var rack: FXBus?
+    var sampler: Sampler? {
+        didSet { if oldValue !== sampler { oldValue?.close() } }
+    }
     var exportAfterDismiss = false
     var showImport = false
     var pickingReference = false
@@ -55,27 +86,29 @@ import EffBandLabCore
     }
     private(set) var previousRecording: PreviousRecording?
 
-    var locked: Bool { loading != nil || exporting != nil || showingSave || recording != nil }
+    var locked: Bool {
+        loading != nil || exporting != nil || showingSave || recording != nil || sampler != nil || backups != nil
+    }
     var ready: Bool { mix != nil && !updating && !locked }
     var analysis: Measurement? {
-        if original { return track?.source }
-        return updating ? nil : mix?.measurement
+        if original && !arrangement.mixed { return track?.source }
+        guard !updating && mix?.unmeasured == nil else { return nil }
+        return original ? mix?.effects?.layerMeasurement : mix?.measurement
     }
-    var waveform: Measurement? { original ? track?.source : (mix?.measurement ?? track?.source) }
+    var waveform: Measurement? {
+        if original { return arrangement.mixed ? mix?.effects?.layerMeasurement ?? track?.source : track?.source }
+        return mix?.measurement ?? track?.source
+    }
     var progress: Double {
         guard let track else { return 0 }
         return min(1, max(0, position / track.duration))
     }
     var curveSettings: ebl_settings { updating ? controls.settings : mix?.settings ?? controls.settings }
-    var currentAutoGain: Double? {
-        let active = controls.activeFX
-        guard !active.isEmpty else { return track?.autoGain }
-        guard let effects = mix?.effects, effects.stages == active else { return nil }
-        return effects.autoGain
-    }
+    var currentAutoGain: Double? { track?.autoGain }
 
     @ObservationIgnored private let worker = StudioWorker()
-    @ObservationIgnored private let output = AudioOutput()
+    @ObservationIgnored private let mixer = LiveMixer()
+    @ObservationIgnored private let output: any PreviewOutput
     @ObservationIgnored private var render: Task<Void, Never>?
     @ObservationIgnored private var operation: Task<Void, Never>?
     @ObservationIgnored private var toast: Task<Void, Never>?
@@ -97,11 +130,19 @@ import EffBandLabCore
     }
 
     func load(_ url: URL?) {
+        if let url, url.pathExtension.lowercased() == "eblproj" {
+            presentBackups(opening: url)
+            return
+        }
         load(url.map(TrackSource.file) ?? .testSignal)
     }
 
-    func load(_ source: TrackSource) {
-        guard !locked else { return }
+    func load(_ source: TrackSource, replaceLayers: Bool = false) {
+        guard !locked, rack == nil, !showLayers else { return }
+        if arrangement.layers.count > 1 && !replaceLayers {
+            pendingReplacement = source
+            return
+        }
         stop()
         render?.cancel()
         _ = track?.player.request()
@@ -124,7 +165,11 @@ import EffBandLabCore
         }
     }
 
-    private func install(_ next: Track, mix: Mix?, reference: Reference?, position: Double = 0, original: Bool = false) {
+    private func install(_ next: Track, mix: Mix?, reference: Reference?, position: Double = 0,
+                         original: Bool = false, project: Arrangement? = nil) {
+        arrangement = project ?? Arrangement(next, inserts: inserts)
+        pendingInserts = []
+        editGroup = nil
         track = next
         if !format.fits(exportRate, source: next.rate, frames: next.audio.frames) ||
             exportRate == format.recommendedRate(source: next.rate, frames: next.audio.frames) {
@@ -132,6 +177,7 @@ import EffBandLabCore
         }
         self.reference = reference
         self.mix = mix
+        liveReady = mix != nil
         self.original = original
         next.player.loop(looping)
         next.player.levelMatch(levelMatch)
@@ -148,46 +194,121 @@ import EffBandLabCore
                               preferredMicrophone: preferredMicrophone)
     }
 
+    func presentSampler(output: any SamplerOutput = AudioOutput()) {
+        guard !locked, let track else { return }
+        if playing { position = track.player.meters.position_seconds }
+        stop()
+        notice = nil
+        var seed = arrangement.selected?.asset.seed ?? track.sampleSeed ?? SampleSeed(track)
+        if let selected = arrangement.selected { seed.title = selected.title }
+        sampler = Sampler(seed: seed, output: output)
+    }
+
+    func applySample(_ session: Sampler, asLayer: Bool = false, atPlayhead: Bool = false) async throws {
+        guard sampler === session, let track else { throw CancellationError() }
+        guard let selected = arrangement.selected else { throw StudioError("Select a layer first.") }
+        let current: Track
+        if let performance = session.performance {
+            current = performance
+        } else {
+            // Reopening a slice always works from the original stereo planes.
+            // Neither the prior crop nor the master can be applied twice.
+            var seed = selected.asset.seed
+            seed.title = session.title
+            seed.edit = session.edit
+            seed.keys = session.keys
+            current = try await worker.sample(seed)
+        }
+        try Task.checkCancellation()
+        var project = arrangement
+        let next: Track
+        let ref: Reference?
+        let start: Double
+        if asLayer || arrangement.mixed {
+            if asLayer {
+                var layer = try await worker.layer(current, rate: track.rate, offset: atPlayhead ? position : 0)
+                if session.performance == nil { layer.title += " · Slice" }
+                try project.append(layer)
+                start = layer.start
+            } else {
+                try project.edit(selected.id) { row in
+                    row.asset = LayerAsset(current)
+                    row.originalRegion = nil
+                    if session.performance != nil { row.title = current.title }
+                }
+                start = selected.start
+            }
+            next = try await worker.timeline(project, name: track.title)
+            ref = reference
+        } else {
+            next = current
+            project = Arrangement(next, inserts: inserts)
+            ref = nil
+            start = 0
+        }
+        let result = try await prepare(next, reference: ref, request: next.player.request(), project: project)
+        try Task.checkCancellation()
+        guard sampler === session else { throw CancellationError() }
+        render?.cancel()
+        updating = false
+        if asLayer || arrangement.mixed || session.performance != nil || track.sampleSeed == nil ||
+            previousRecording?.samplerUndo != true {
+            previousRecording = snapshot(track, sampler: true)
+        }
+        install(next, mix: result, reference: ref, position: start, project: project)
+        sampler = nil
+    }
+
     func applyRecording(_ session: Recording, take: Track) async throws {
         guard recording === session else { throw CancellationError() }
         let overdub = session.overdub && track != nil
         let ref = overdub ? reference : nil
         let start = overdub ? session.startTime : 0
         let next: Track
+        var project = arrangement
         if overdub, let track {
-            // Mix dry sources so the mastering chain only runs once.
-            next = try await worker.overdub(take, onto: track, offset: start - session.latency, levelDB: session.levelDB)
+            // Capture and retain only the microphone. Live backing and
+            // master FX never become part of the new layer's PCM.
+            let layer = try await worker.layer(take, rate: track.rate, offset: start - session.latency, level: session.levelDB)
+            try project.append(layer)
+            next = try await worker.timeline(project, name: track.title, codec: "Overdub")
         } else {
             next = take
+            project = Arrangement(next, inserts: inserts)
         }
         try Task.checkCancellation()
-        let rendered = try await worker.master(next, reference: ref, controls: controls, request: next.player.request())
+        let rendered = try await prepare(next, reference: ref, request: next.player.request(), project: project)
         try Task.checkCancellation()
         guard recording === session else { throw CancellationError() }
         render?.cancel()
         updating = false
-        previousRecording = track.map {
-            PreviousRecording(audio: $0.audio, title: $0.title, codec: $0.codec, channels: $0.channels,
-                              reference: reference, position: position, original: original)
-        }
-        install(next, mix: rendered, reference: ref, position: start)
+        previousRecording = track.map { snapshot($0) }
+        install(next, mix: rendered, reference: ref, position: start, project: project)
         recording = nil
     }
 
     func undoRecording() {
         guard !locked, let previousRecording else { return }
+        if previousRecording.liveEdit {
+            arrangement = previousRecording.project
+            self.previousRecording = nil
+            editGroup = nil
+            schedule(immediate: true)
+            return
+        }
         stop()
         loading = "Restoring previous track"
         operation = Task {
             do {
                 let next = try await worker.restore(previousRecording)
-                let rendered = try await worker.master(next, reference: previousRecording.reference,
-                                                       controls: controls, request: next.player.request())
+                let rendered = try await prepare(next, reference: previousRecording.reference,
+                                                 request: next.player.request(), project: previousRecording.project)
                 try Task.checkCancellation()
                 render?.cancel()
                 updating = false
                 install(next, mix: rendered, reference: previousRecording.reference,
-                        position: previousRecording.position, original: previousRecording.original)
+                        position: previousRecording.position, original: previousRecording.original,
+                        project: previousRecording.project)
                 self.previousRecording = nil
                 loading = nil
             } catch {
@@ -204,16 +325,16 @@ import EffBandLabCore
         render?.cancel()
         let request = track.player.request()
         loading = "Matching reference"
-        let settings = controls
         operation = Task {
             var processing = false
             do {
                 let ref = try await worker.reference(url)
                 processing = true
-                let result = try await worker.master(track, reference: ref, controls: settings, request: request)
+                let result = try await prepare(track, reference: ref, request: request, importingReference: true)
                 try Task.checkCancellation()
                 reference = ref
                 mix = result
+                liveReady = true
                 updating = false
                 loading = nil
             } catch {
@@ -237,7 +358,21 @@ import EffBandLabCore
         guard !locked else { return }
         presetSelection = nil
         reference = nil
+        if !inserts.isEmpty { try? replace([], on: .track) }
         if controls == Controls() { schedule(immediate: true) } else { controls = Controls() }
+    }
+
+    func stages(on bus: FXBus) -> [FXStage] { bus == .track ? inserts : controls.fx ?? [] }
+
+    func replace(_ stages: [FXStage], on bus: FXBus, group: String? = nil) throws {
+        guard !locked else { throw StudioError("Finish the current operation before editing effects.") }
+        guard stages.count <= FXBus.capacity else {
+            throw StudioError("A rack holds up to \(FXBus.capacity) effects. Remove an effect or choose the other rack.")
+        }
+        guard stages.allSatisfy(\.valid) else { throw StudioError("Check the effect parameters.") }
+        if bus == .master { controls.fx = stages.isEmpty ? nil : stages }
+        else if let id = arrangement.active { try changeLayer(id, .inserts(stages, group: group)) }
+        else { pendingInserts = stages }
     }
 
     /// Change the active chain only. A saved preset requires an explicit
@@ -279,24 +414,120 @@ import EffBandLabCore
         controls = preset.controls
     }
 
-    private func schedule(immediate: Bool = false) {
+    /// For a new recording, an undo or a reference change, publish only
+    /// after the entire operation has succeeded. Keep the prior track on error.
+    private func prepare(_ track: Track, reference: Reference?, request: UInt64,
+                         project: Arrangement? = nil, restoredControls: Controls? = nil,
+                         importingReference: Bool = false) async throws -> Mix {
+        let state = project ?? arrangement
+        let controls = restoredControls ?? self.controls
+        let rack = state.selected?.inserts ?? []
+        let route = try FXRoute(inserts: rack, controls: controls, layers: state.mixLayers)
+        let next = try await worker.master(track, reference: reference, controls: controls,
+                                           inserts: rack, layers: state.mixLayers, request: request,
+                                           allowPausedMatch: !importingReference)
+        try await mixer.publish(track, route: route, settings: next.settings)
+        return next
+    }
+
+    func presentBackups(opening file: URL? = nil, files: ProjectFiles = .shared) {
+        guard !locked, rack == nil, !showLayers, !showOptions, !showImport else { return }
+        if playing { position = track?.player.meters.position_seconds ?? 0 }
+        stop()
+        notice = nil
+        let current = track.map {
+            ProjectBackup(name: $0.title, arrangement: arrangement, controls: controls,
+                          reference: reference, bypassedMaster: bypassedMaster)
+        }
+        let browser = BackupSession(current: current, files: files)
+        backups = browser
+        if let file { browser.open(file) }
+        else { browser.refresh() }
+    }
+
+    /// Build a fully independent preview, including reference matching, before
+    /// committing. A rejected graph, cancellation or stale sheet keeps every
+    /// layer, edit, preset and undo record in the previous window state.
+    func restoreProject(_ project: ProjectBackup, in session: BackupSession) async throws {
+        guard backups === session else { throw CancellationError() }
+        try Task.checkCancellation()
+        let next = try await worker.timeline(project.arrangement, name: project.name, keepName: true)
+        let mix = try await prepare(next, reference: project.reference, request: next.player.request(),
+                                    project: project.arrangement, restoredControls: project.controls)
+        try Task.checkCancellation()
+        guard backups === session else { throw CancellationError() }
+        render?.cancel()
+        updating = false
+        previousRecording = nil
+        presetSelection = nil
+        pendingReplacement = nil
+        restoringBackup = true
+        controls = project.controls
+        restoringBackup = false
+        bypassedMaster = project.bypassedMaster
+        install(next, mix: mix, reference: project.reference, project: project.arrangement)
+        error = nil
+        backups = nil
+        notice = "Restored \(project.name)"
+        toast?.cancel()
+        toast = Task {
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            notice = nil
+        }
+    }
+
+    private func schedule(immediate: Bool = false, measureOnly: Bool = false) {
         render?.cancel()
         guard let track else { updating = false; return }
-        updating = true
+        updating = !measureOnly
         let id = track.player.request()
-        let settings = controls, ref = reference
+        let settings = controls, ref = reference, rack = inserts, layers = arrangement.mixLayers
         render = Task {
             do {
-                if !immediate { try await Task.sleep(for: .milliseconds(135)) }
-                let next = try await worker.master(track, reference: ref, controls: settings, request: id)
+                let route = try FXRoute(inserts: rack, controls: settings, layers: layers)
+                let matching = ref != nil && settings.matchAmount > 0
+                var master = settings.resolved(for: track)
+                if !measureOnly {
+                    // Keep the last accepted curve while a new reference
+                    // comparison is in flight. Fader changes are immediate.
+                    if matching, let accepted = mix?.settings, accepted.match_enabled != 0 {
+                        master.match_enabled = 1
+                        master.match_gains_db = accepted.match_gains_db
+                        master.match_trim_db = accepted.match_trim_db
+                        master.match_width = accepted.match_width
+                    }
+                    try await mixer.publish(track, route: route, settings: master)
+                    try Task.checkCancellation()
+                    liveReady = true
+                }
+                if !immediate && (!playing || matching || levelMatch) {
+                    try await Task.sleep(for: .milliseconds(190))
+                }
+                if playing && !matching && !levelMatch {
+                    // No whole-file pass during ordinary playback. The
+                    // waveform remains dry until we measure at pause.
+                    mix = Mix(settings: master, measurement: track.source, unmeasured: route)
+                    updating = false
+                    return
+                }
+                let next = try await worker.master(track, reference: ref, controls: settings, inserts: rack,
+                                                   layers: layers, request: id, allowPausedMatch: true)
+                if matching { try await mixer.publish(track, route: route, settings: next.settings) }
                 try Task.checkCancellation()
                 mix = next
                 updating = false
             } catch {
                 guard !Task.isCancelled else { return }
+                // A rejected graph leaves the previous C++ program intact.
+                // It may contain a stale mute, solo or insert assignment.
                 mix = nil
                 updating = false
-                original = true
+                liveReady = false
+                if recording?.playAlong == true {
+                    recording?.interrupt()
+                    recording?.playAlong = false
+                }
+                stop()
                 report(error)
             }
         }
@@ -309,6 +540,7 @@ import EffBandLabCore
             return
         }
         do {
+            guard liveReady else { return }
             if position >= track.duration { seek(0) }
             try output.start(track.player)
             track.player.play(true)
@@ -348,6 +580,13 @@ import EffBandLabCore
         playing = false
         output.fadeThenStop()
         clearMeters()
+        measureIfNeeded()
+    }
+
+    private func measureIfNeeded() {
+        if !updating && mix?.unmeasured != nil && !locked {
+            schedule(immediate: true, measureOnly: true)
+        }
     }
 
     private func clearMeters() {
@@ -361,6 +600,7 @@ import EffBandLabCore
         output.stop()
         playing = false
         clearMeters()
+        measureIfNeeded()
     }
 
     func cancelOperation() {
@@ -432,5 +672,91 @@ import EffBandLabCore
     func waitForIdle() async {
         await operation?.value
         await render?.value
+    }
+}
+
+extension Studio {
+    private func snapshot(_ track: Track, sampler: Bool = false, layer: Bool = false,
+                          live: Bool = false) -> PreviousRecording {
+        PreviousRecording(audio: track.audio, title: track.title, codec: track.codec, channels: track.channels,
+                          reference: reference, position: position, original: original, project: arrangement,
+                          sampleSeed: track.sampleSeed, samplerUndo: sampler, layerUndo: layer, liveEdit: live)
+    }
+
+    func selectLayer(_ id: UInt64) {
+        guard !locked else { return }
+        arrangement.select(id)
+        editGroup = nil
+    }
+
+    func changeLayer(_ id: UInt64, _ change: LayerAdjustment) throws {
+        guard !locked, let track else { throw StudioError("Finish the current operation before editing layers.") }
+        var next = arrangement
+        try next.edit(id) { row in
+            switch change {
+            case let .level(value): row.level = value
+            case let .pan(value): row.pan = value
+            case .mute: row.muted.toggle()
+            case .solo: row.solo.toggle()
+            case let .inserts(rows, _):
+                if rows != row.inserts { row.bypassedRack = nil }
+                row.inserts = rows
+            }
+        }
+        guard next.layers != arrangement.layers else { return }
+        // One undo per slider gesture, without storing every intermediate mix.
+        let group = change.group.map { "\(id).\($0)" }
+        let now = ContinuousClock.now
+        if group == nil || group != editGroup || now - editTime > .milliseconds(450) {
+            previousRecording = snapshot(track, layer: true, live: true)
+        }
+        editGroup = group
+        editTime = now
+        arrangement = next
+        schedule()
+    }
+
+    /// Structural edits allocate a new timeline. Do all I/O, conversion,
+    /// measurement and graph setup off the UI thread, then commit as a unit.
+    func arrange(_ action: LayerOperation) {
+        guard !locked, let track else { return }
+        if playing { position = track.player.meters.position_seconds }
+        stop()
+        render?.cancel()
+        _ = track.player.request()
+        let previous = snapshot(track, layer: true)
+        var project = arrangement
+        loading = "Preparing layers"
+        operation = Task {
+            do {
+                switch action {
+                case .add(let input):
+                    guard !project.full else { throw StudioError("A mix can hold eight layers.") }
+                    let loaded = try await worker.load(input)
+                    try project.append(await worker.layer(loaded, rate: track.rate))
+                case .duplicate:
+                    try project.duplicate()
+                case .remove:
+                    try project.remove()
+                case .offset(let frame):
+                    guard let selected = project.selected else { throw StudioError("Select a layer first.") }
+                    try project.edit(selected.id) { $0.offset = frame }
+                }
+                try Task.checkCancellation()
+                let next = try await worker.timeline(project, name: track.title)
+                let result = try await prepare(next, reference: reference, request: next.player.request(), project: project)
+                try Task.checkCancellation()
+                updating = false
+                previousRecording = previous
+                install(next, mix: result, reference: reference, position: previous.position,
+                        original: previous.original, project: project)
+                loading = nil
+            } catch {
+                guard !Task.isCancelled else { return }
+                loading = nil
+                if updating || mix?.unmeasured != nil { schedule(immediate: true) }
+                report(error)
+            }
+        }
     }
 }

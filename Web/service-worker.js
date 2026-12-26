@@ -6,6 +6,8 @@ const cacheName = prefix + version;
 const assets = [
   './index.html', './style.css', './app.js', './visuals.js', './audio.js', './presets.js', './bandlab.js', './bandlab-link.js', './demo/dream.flac',
   './mixer/surf.flac', './mixer.js', './rack.js', './recorder.js', './engine/recording.js', './engine/layers.js',
+  './engine/live.js', './engine/live-resample.js', './live.js', './engine/sampler.js', './sampler.js', './sample-wave.js',
+  './engine/project.js', './engine/recovery.js', './backups.js',
   './manifest.webmanifest', './icon-192.png', './icon-180.png', './icon-512.png',
   './engine/index.js', './engine/worker.js', './engine/runtime.js', './engine/media-info.js',
   './engine/wav-reader.js', './engine/wav-writer.js', './engine/aiff-reader.js', './engine/effbandlab.wasm',

@@ -306,8 +306,8 @@ import EffBandLabCore
     func waitForIdle() async { await task?.value }
 }
 
-/// Retain only the previous dry source and its reference for undo. Keeping an
-/// old player, wet renders and analysis alive can double peak memory use.
+/// Hold one previous arrangement, including the dry reference and selection.
+/// No historical preview graph or mastered buffers are retained for undo.
 struct PreviousRecording: Sendable {
     let audio: StereoPCM
     let title: String
@@ -316,6 +316,11 @@ struct PreviousRecording: Sendable {
     let reference: Reference?
     let position: Double
     let original: Bool
+    let project: Arrangement
+    var sampleSeed: SampleSeed? = nil
+    var samplerUndo = false
+    var layerUndo = false
+    var liveEdit = false
 }
 
 extension StudioWorker {
@@ -326,32 +331,9 @@ extension StudioWorker {
         return try Track(audio, title: "Recording", channels: buffer.channels, codec: "Mic")
     }
 
-    func overdub(_ take: Track, onto track: Track, offset: Double, levelDB: Double) throws -> Track {
-        try Task.checkCancellation()
-        guard offset.isFinite, (-2...(track.duration + 2)).contains(offset), (-24...12).contains(levelDB) else {
-            throw StudioError("Check the overdub position and level.")
-        }
-        let start = Int64((offset * track.rate).rounded())
-        let frames = Int64((take.duration * track.rate).rounded())
-        guard start + frames > 0 else {
-            throw StudioError("This take ended before playback started. Choose New track to use it on its own.")
-        }
-        guard start + frames <= StereoPCM.frameLimit, frames <= StereoPCM.frameLimit else {
-            throw StudioError("This overdub is too long for memory on this device. Choose New track to use the take on its own.")
-        }
-        let result = ebl_recorder_mix(track.audio.handle, take.audio.handle, start, 1, pow(10, levelDB / 20), 0,
-                                      { _, _ in Task.isCancelled ? 0 : 1 }, nil)
-        guard let result else {
-            try Task.checkCancellation()
-            throw StudioError("Couldn't mix this overdub. Try a shorter take or choose New track.")
-        }
-        let audio = try StereoPCM(taking: result)
-        try Task.checkCancellation()
-        return try Track(audio, title: track.title, channels: max(track.channels, take.channels), codec: "Overdub")
-    }
-
     func restore(_ previous: PreviousRecording) throws -> Track {
         try Task.checkCancellation()
-        return try Track(previous.audio, title: previous.title, channels: previous.channels, codec: previous.codec)
+        return try Track(previous.audio, title: previous.title, channels: previous.channels, codec: previous.codec,
+                         sampleSeed: previous.sampleSeed, projectGain: previous.project.inputGain)
     }
 }

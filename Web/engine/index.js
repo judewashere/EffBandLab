@@ -22,7 +22,8 @@ export async function createMasteringEngine() {
   const response = await fetch(new URL('./effbandlab.wasm', import.meta.url));
   if (!response.ok) throw new Error('Could not load the local mastering engine.');
   const bytes = await response.arrayBuffer();
-  const ui = createRuntime(await WebAssembly.compile(bytes));
+  const module = await WebAssembly.compile(bytes);
+  const ui = createRuntime(module);
   const worker = new Worker(new URL('./worker.js', import.meta.url), {
     type: 'module', name: 'EffBandLab mastering'
   });
@@ -142,7 +143,7 @@ export async function createMasteringEngine() {
     return capture;
   }
   return {
-    profiles: ui.profiles,
+    module, profiles: ui.profiles,
     defaults,
     curve: ui.curve,
     createRecorder: recorder,
@@ -150,9 +151,10 @@ export async function createMasteringEngine() {
     async applyFx(audio, fx, onProgress) {
       return request({op: 'applyFx', fx: snapshotFx(fx), audio: copyAudio(audio)}, onProgress);
     },
-    async mixLayers(layers, sampleRate, maxFrames = 50000000, onProgress, signal) {
+    async mixLayers(layers, sampleRate, maxFrames = 50000000, onProgress, signal, insertHeadroom = false) {
       if (signal?.aborted) throw cancelled();
       const {plan, sources} = planLayers(layers, sampleRate, maxFrames);
+      if (insertHeadroom) for (const clip of plan.active) clip.insertHeadroom = true;
       return request({op: 'mix', plan}, onProgress, signal, sources);
     },
     async render(settings = defaults, onProgress) {

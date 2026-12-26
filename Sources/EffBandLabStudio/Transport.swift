@@ -32,20 +32,21 @@ struct TrackDeck: View {
                         Text("A new track keeps your settings and clears the reference.")
                     }
                     Spacer(minLength: 0)
-                    if let previous = studio.previousRecording {
+                    if let previous = studio.previousRecording, !previous.layerUndo {
+                        let undo = previous.samplerUndo ? "Undo sample" : "Undo recording"
                         Button { confirmingUndo = true } label: {
                             HStack(spacing: 5) {
                                 Image(systemName: "arrow.uturn.backward")
-                                if !compact { Text("Undo take").font(.system(size: 12, weight: .semibold)) }
+                                if !compact { Text(previous.samplerUndo ? "Undo sample" : "Undo take").font(.system(size: 12, weight: .semibold)) }
                             }.frame(minWidth: 38, minHeight: 44).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain).foregroundStyle(Ink.cool)
-                        .tooltip("Undo recording").accessibilityIdentifier("record.undo")
-                        .confirmationDialog("Undo recording?", isPresented: $confirmingUndo, titleVisibility: .visible) {
-                            Button("Undo recording", role: .destructive) { studio.undoRecording() }
+                        .tooltip(undo).accessibilityIdentifier(previous.samplerUndo ? "sampler.undo" : "record.undo")
+                        .confirmationDialog(undo + "?", isPresented: $confirmingUndo, titleVisibility: .visible) {
+                            Button(undo, role: .destructive) { studio.undoRecording() }
                             Button("Cancel", role: .cancel) {}
                         } message: {
-                            Text("Restore “\(previous.title)” and remove the latest take? Your current mastering settings will stay in place.")
+                            Text("Restore “\(previous.title)” and remove the latest \(previous.samplerUndo ? "sample" : "take")? Your current mastering settings will stay in place.")
                         }
                     }
                     if studio.updating {
@@ -109,6 +110,7 @@ struct TrackDeck: View {
             }
             .buttonStyle(.plain).keyboardShortcut(.space, modifiers: [])
             .tooltip(studio.playing ? "Pause" : "Play")
+            .disabled(!studio.playing && !studio.liveReady)
             RecordButton(studio: studio, transport: true)
             Button { studio.looping.toggle() } label: {
                 Image(systemName: "repeat").font(.system(size: 16, weight: .medium))
@@ -138,7 +140,7 @@ struct TrackDeck: View {
         return Button {
             studio.original = original
         } label: {
-            Text(original ? "Original" : "Master")
+            Text(original ? studio.comparison : "Master")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(selected ? (original ? Ink.cool : Ink.fire) : Ink.sub)
                 .frame(minWidth: 63, minHeight: compact ? 38 : 29)
@@ -201,16 +203,24 @@ struct AnalysisStrip: View {
     var body: some View {
         let stats = studio.analysis?.stats
         HStack(spacing: 0) {
-            measure("Integrated", stats?.lufs_integrated, "LUFS")
-            separator
-            measure("True peak", stats?.true_peak_db, "dBTP")
-            separator
-            measure("Range", studio.track?.duration ?? 0 < 3 ? nil : stats?.lra, "LU")
-            if !compact {
+            if studio.playing && stats == nil {
+                measure("Live", studio.momentary, "LUFS")
                 separator
-                measure("RMS", stats?.rms_db, "dB")
+                measure("Left", studio.meterLeft, "dBFS")
                 separator
-                measure("Live", studio.playing ? studio.momentary : nil, "LUFS")
+                measure("Right", studio.meterRight, "dBFS")
+            } else {
+                measure("Integrated", stats?.lufs_integrated, "LUFS")
+                separator
+                measure("True peak", stats?.true_peak_db, "dBTP")
+                separator
+                measure("Range", studio.track?.duration ?? 0 < 3 ? nil : stats?.lra, "LU")
+                if !compact {
+                    separator
+                    measure("RMS", stats?.rms_db, "dB")
+                    separator
+                    measure("Live", studio.playing ? studio.momentary : nil, "LUFS")
+                }
             }
         }
         .padding(.vertical, compact ? 13 : 12)
