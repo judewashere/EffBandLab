@@ -32,6 +32,8 @@ actor LiveMixer {
 final class Preview: @unchecked Sendable {
     let handle: OpaquePointer
     let rate: Double
+    let frames: Int
+    let beats = BeatMonitor()
 
     init(_ audio: StereoPCM) throws {
         guard let p = ebl_player_create() else { throw StudioError("Couldn't start a preview player.") }
@@ -41,6 +43,7 @@ final class Preview: @unchecked Sendable {
         }
         handle = p
         rate = audio.rate
+        frames = audio.frames
     }
     deinit { ebl_player_free(handle) }
 
@@ -89,8 +92,23 @@ final class Preview: @unchecked Sendable {
                 return kAudio_ParamError
             }
             silence.pointee = false
-            ebl_player_render(handle, left.assumingMemoryBound(to: Float.self),
-                              right.assumingMemoryBound(to: Float.self), Int32(count))
+            let l = left.assumingMemoryBound(to: Float.self), r = right.assumingMemoryBound(to: Float.self)
+            let monitor = beats.read()
+            guard monitor.tempo.click else {
+                ebl_player_render(handle, l, r, Int32(count))
+                return noErr
+            }
+            // Positions come from the actual render call. UI meters can
+            // block on the control mutex and must stay off this thread.
+            var advanced: Int32 = 0
+            var position = Int(ebl_player_render_timed(handle, l, r, Int32(count), &advanced))
+            var cursor = 0
+            while cursor < Int(advanced) && position < frames {
+                let n = min(Int(advanced) - cursor, frames - position)
+                monitor.tempo.addClicks(l + cursor, r + cursor, from: position + monitor.offset, frames: n, rate: rate)
+                cursor += n
+                position = 0
+            }
             return noErr
         }
     }

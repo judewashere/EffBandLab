@@ -1,4 +1,5 @@
 import { element, stamp, number } from './visuals.js';
+import { nearestGrid } from './engine/tempo.js';
 
 const $ = element;
 const maximum = 8;
@@ -88,7 +89,7 @@ function setSlider(id, value, text) {
 
 // History shares immutable PCM. Cap both the number of control snapshots
 // and extra sample storage, always retaining the immediately previous edit.
-export function bindMixer({schedule, report, currentTime, presets, frameLimit, metadata:notifyMetadata}) {
+export function bindMixer({schedule, report, currentTime, presets, frameLimit, getTempo, metadata:notifyMetadata}) {
   let nextID = 0, active, project, saved, drag, locked = true, fxKey, listening = false;
   const past = [], future = [];
   const rows = new Map();
@@ -122,17 +123,54 @@ export function bindMixer({schedule, report, currentTime, presets, frameLimit, m
     if (old.length + tracks.length > maximum) throw new Error('A mix can hold up to eight layers.');
     const all = [...old, ...tracks.map(layer)];
     const rate = append && project ? project.rate : tracks[0].sampleRate;
-    return {items:all, rate, name:append && project ? project.name : name || tracks[0].title, demo};
+    return {items:all, rate, name:append && project ? project.name : name || tracks[0].title, demo,
+      protect:!demo && (all.length > 1 || !!(append && project?.protect))};
+  }
+  // Build complete candidates before changing history or playback. A failed
+  // render must leave every take available in the recorder or editor.
+  function planTakes(takes, selectedIndex = 0) {
+    if (locked || !takes.length || !takes[selectedIndex]) throw new Error('Choose a take first.');
+    const next = plan(takes, true);
+    next.protect = true;
+    const solo = items().some(item => item.solo);
+    for (const [index,take] of takes.entries()) {
+      Object.assign(next.items[count() + index], {
+        offset:take.offset || 0, muted:index !== selectedIndex, solo:solo && index === selectedIndex
+      });
+    }
+    if (size(next.items) > frameLimit * 2) throw new Error('These takes exceed the audio limit. Keep fewer takes.');
+    return {next,index:count() + selectedIndex};
+  }
+  function planArrangement({track,offset = 0,replace,target,sourceIds = [],name}) {
+    if (locked) throw new Error('Wait for the studio to finish processing.');
+    const current = items().findIndex(item => item.id === target?.id);
+    if (replace && current === -1) throw new Error('Select the layer to replace.');
+    if (target && items()[current]?.track !== target.track)
+      throw new Error('The layer changed. Open Timeline again.');
+    const title = name || track.title || 'Arrangement';
+    const audio = {...track,title,offset,channels:track.channels ?? (track.right ? 2 : 1)};
+    const next = replace ? {...project,items:[...items()],demo:false,protect:true} : planTakes([audio]).next;
+    const index = replace ? current : count();
+    const origins = new Set(sourceIds);
+    // Keep the result audible even in a project with other soloed tracks.
+    const solo = next.items.some((x,i) => i !== index && !origins.has(x.id) && x.solo);
+    const chosen = next.items[index];
+    next.items = next.items.map((x,i) => i === index ?
+      {...chosen,track:audio,name:title,offset,trimStart:0,trimEnd:0,muted:false,
+        solo:solo || !!(replace && chosen.solo)} :
+      origins.has(x.id) ? {...x,muted:true,solo:false} : x);
+    if (size(next.items) > frameLimit * 2) throw new Error('This edit exceeds the audio limit. Try a shorter clip.');
+    return {next,index};
   }
   function fromBackup({items,name,rate}) {
-    return {name,rate,items:items.map(item=>({...item,id:++nextID,
+    return {name,rate,protect:true,items:items.map(item=>({...item,id:++nextID,
       fx:item.fx?.length ? item.fx : undefined,fxName:item.fx?.length ? 'Custom chain' : undefined}))};
   }
-  function commit(next, append = false, selectedIndex = 0) {
+  function commit(next, append = false, selectedIndex = append ? count() : 0) {
     if (next !== project) {
       if (append) remember(next.items);
       else past.length = future.length = 0;
-      active = next ? next.items[append ? count() : selectedIndex].id : undefined;
+      active = next ? next.items[selectedIndex].id : undefined;
       drag = null;
       $('timing').open = false;
     }
@@ -149,7 +187,7 @@ export function bindMixer({schedule, report, currentTime, presets, frameLimit, m
     if (!key || key !== drag) remember(next);
     drag = key;
     active = id;
-    project = {...project, items:next, demo:false};
+    project = {...project, items:next, demo:false, protect:true};
     schedule(!key);
   }
   function change(values,key) {
@@ -335,12 +373,13 @@ export function bindMixer({schedule, report, currentTime, presets, frameLimit, m
     if (project !== saved) return change({name});
     // Renaming a rendered clip needs no new audio buffers.
     remember(items(),true);
-    project = saved = {...project,demo:false,items:items().map(x=>x===c?{...x,name}:x)};
+    project = saved = {...project,demo:false,protect:true,items:items().map(x=>x===c?{...x,name}:x)};
     drag = null;
     sync(locked);
     notifyMetadata?.();
   };
-  $('align').onclick = () => modifyTime('offset',Math.round(currentTime()*1000)/1000);
+  $('align').onclick = () => modifyTime('offset',Math.round(currentTime()*project.rate)/project.rate);
+  $('alignGrid').onclick = () => modifyTime('offset',nearestGrid(selected().offset,getTempo()));
   $('resetLayer').onclick = () => change({...defaultClip,fx:undefined,fxName:undefined,fxBypass:false});
   $('duplicateLayer').onclick = () => {
     const clip = selected();
@@ -370,7 +409,7 @@ export function bindMixer({schedule, report, currentTime, presets, frameLimit, m
   $('undoLayer').onclick = () => travel(past,future);
   $('redoLayer').onclick = () => travel(future,past);
   return {
-    plan, fromBackup, commit, rollback, sync, select:show, insert, useSample, rename,
+    plan, planTakes, planArrangement, fromBackup, commit, rollback, sync, select:show, insert, useSample, rename,
     bypass(value) { change({fxBypass:value}); },
     endDrag() { drag = null; },
     get selected() { return selected(); },

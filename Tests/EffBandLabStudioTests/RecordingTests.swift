@@ -36,7 +36,14 @@ final class SyntheticInput: RecordingDevice {
         if waitForPermission { await withCheckedContinuation { prompt = $0 } }
         if permissionError { throw StudioError("Access denied") }
     }
+    var tempo = TempoGrid()
+    var startTime = 0.0
+    func configure(tempo: TempoGrid, start: Double, availableFrames: Int) {
+        self.tempo = tempo
+        startTime = start
+    }
     func start(guide: RecordingGuide?, microphone: String?) async throws -> RecordingBuffer {
+        buffer.configure(tempo: tempo, start: startTime, outputRate: guide?.player.rate ?? buffer.rate)
         self.guide = guide
         guide?.begin()
         starts += 1

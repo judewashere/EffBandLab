@@ -1069,3 +1069,38 @@ details summary::marker { color: var(--muted) }
   #backupDialog .recoveryActions button { font-size: 12px; padding-inline: 7px }
 }
 
+
+/* Opening and download credits stay outside the editing controls. */
+.monitor.empty #drop { min-height: min-content }
+#drop .import { position: relative; z-index: 1; padding: 14px 0 3px; max-width: 100% }
+.studioLinks {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  column-gap: 18px; width: 100%; min-width: 0; border-top: 1px solid var(--line);
+  color: var(--muted); font-size: 12px; font-weight: 570; letter-spacing: -.01em;
+}
+.studioLinks > * {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 6px; color: inherit; min-height: 42px; text-decoration: none;
+}
+.studioLinks .sourceNote svg { width: 17px; height: 17px; stroke: none }
+#backupDialog .studioLinks .sourceNote { font: inherit; color: inherit }
+.studioLinks svg { width: 15px; height: 15px; stroke-width: 1.85 }
+.studioLinks .coffee svg { color: var(--fire) }
+.studioLinks a:is(:hover,:focus-visible) { color: var(--ink); text-decoration: underline; text-underline-offset: 3px }
+#exportLinks { margin: 16px 0 -10px }
+#backupReady .studioLinks { flex-basis: 100%; margin-top: 5px }
+#backupReady .studioLinks a { color: var(--muted); font-size: 12px }
+#originHelp { border-top: 1px solid var(--line); margin-top: 14px }
+#originHelp summary { padding: 13px 0; cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600 }
+#originHelp summary:hover, #originHelp summary:focus-visible { color: var(--ink) }
+#originHelp p { margin: 0 0 6px }
+#originHelp a { color: var(--mint); text-underline-offset: 3px }
+@media (max-width: 660px) {
+  #drop .import { gap: 4px }
+  .studioLinks { column-gap: 14px }
+  .studioLinks > * { min-height: 44px }
+}
+@media (max-width: 374px) {
+  .studioLinks { column-gap: 10px; font-size: 11.5px }
+  .studioLinks > * { gap: 4px }
+}

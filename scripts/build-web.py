@@ -17,6 +17,9 @@ FILES = (
     'index.html', 'style.css', 'app.js', 'audio.js', 'visuals.js', 'presets.js', 'bandlab.js', 'bandlab-link.js', 'demo/dream.flac',
     'mixer/surf.flac', 'mixer.js', 'rack.js', 'recorder.js', 'engine/recording.js', 'engine/layers.js',
     'engine/live.js', 'engine/live-resample.js', 'live.js', 'engine/sampler.js', 'sampler.js', 'sample-wave.js',
+    'engine/stem-archive.js', 'stem-import.js',
+    'engine/checksum.js', 'engine/stems.js', 'stems.js', 'guide.js',
+    'session.css', 'arrange.css', 'engine/tempo.js', 'tempo.js', 'engine/arrange.js', 'arrange.js',
     'engine/project.js', 'engine/recovery.js', 'backups.js',
     'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png',
     'engine/index.js', 'engine/worker.js', 'engine/runtime.js', 'engine/media-info.js',
@@ -139,7 +142,8 @@ def codec_resources():
 
 def single_page():
     html = read('index.html')
-    html = once(html, '<link rel="stylesheet" href="./style.css">', '<style>\n' + read('style.css') + '</style>')
+    for stylesheet in ('style.css', 'session.css', 'arrange.css'):
+        html = once(html, f'<link rel="stylesheet" href="./{stylesheet}">', '<style>\n' + read(stylesheet) + '</style>')
     html = once(html, '<link rel="manifest" href="./manifest.webmanifest">', '')
     html = once(html, './codec-notices.txt', 'data:text/plain;charset=utf-8;base64,' + encoded('codec-notices.txt'))
     for size in [180, 192]:

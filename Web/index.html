@@ -9,20 +9,26 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="EffBandLab">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="description" content="Record vocals, layer tracks and import BandLab effects on your device. Export WAV, FLAC, MP3 or M4A.">
+  <meta name="description" content="An open-source studio for recording vocals, mixing layers and editing samples on your device. Export WAV, FLAC, MP3 or M4A.">
   <title>EffBandLab · Studio</title>
+  <link rel="canonical" href="https://effbandlab.lol/">
+  <meta property="og:url" content="https://effbandlab.lol/">
   <meta property="og:title" content="EffBandLab · Studio">
   <meta property="og:description" content="Mix up to eight tracks, import BandLab FX and export on your device.">
   <meta name="twitter:card" content="summary">
-  <meta property="og:image" content="https://effbandlab.nuttypitch64.chatgpt.site/icon-512.png">
+  <meta property="og:image" content="https://effbandlab.lol/icon-512.png">
   <meta property="og:image:alt" content="EffBandLab waveform">
   <link rel="icon" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-180.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./session.css">
+  <link rel="stylesheet" href="./arrange.css">
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-github" viewBox="0 0 98 96"><path fill="white" stroke="none" d="M41.4395 69.3848C28.8066 67.8535 19.9062 58.7617 19.9062 46.9902C19.9062 42.2051 21.6289 37.0371 24.5 33.5918C23.2559 30.4336 23.4473 23.7344 24.8828 20.959C28.7109 20.4805 33.8789 22.4902 36.9414 25.2656C40.5781 24.1172 44.4062 23.543 49.0957 23.543C53.7852 23.543 57.6133 24.1172 61.0586 25.1699C64.0254 22.4902 69.2891 20.4805 73.1172 20.959C74.457 23.543 74.6484 30.2422 73.4043 33.4961C76.4668 37.1328 78.0937 42.0137 78.0937 46.9902C78.0937 58.7617 69.1934 67.6621 56.3691 69.2891C59.623 71.3945 61.8242 75.9883 61.8242 81.252L61.8242 91.2051C61.8242 94.0762 64.2168 95.7031 67.0879 94.5547C84.4102 87.9512 98 70.6289 98 49.1914C98 22.1074 75.9883 6.69539e-07 48.9043 4.309e-07C21.8203 1.92261e-07 -1.9479e-07 22.1074 -4.3343e-07 49.1914C-6.20631e-07 70.4375 13.4941 88.0469 31.6777 94.6504C34.2617 95.6074 36.75 93.8848 36.75 91.3008L36.75 83.6445C35.4102 84.2188 33.6875 84.6016 32.1562 84.6016C25.8398 84.6016 22.1074 81.1563 19.4277 74.7441C18.375 72.1602 17.2266 70.6289 15.0254 70.3418C13.877 70.2461 13.4941 69.7676 13.4941 69.1934C13.4941 68.0449 15.4082 67.1836 17.3223 67.1836C20.0977 67.1836 22.4902 68.9063 24.9785 72.4473C26.8926 75.2227 28.9023 76.4668 31.2949 76.4668C33.6875 76.4668 35.2187 75.6055 37.4199 73.4043C39.0469 71.7773 40.291 70.3418 41.4395 69.3848Z"/></symbol>
+    <symbol id="i-coffee" viewBox="0 0 24 24"><path d="M3 9h14v6a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6zm14 1h2a3 3 0 0 1 0 6h-2M6 2v3m4-3v3m4-3v3"/></symbol>
     <symbol id="i-add" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
     <symbol id="i-undo" viewBox="0 0 24 24"><path d="m7 4-5 5 5 5M3 9h12a6 6 0 1 1 0 12h-3"/></symbol>
     <symbol id="i-layers" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
@@ -42,6 +48,9 @@
     <symbol id="i-match" viewBox="0 0 24 24"><path d="M2 10v4m4-7v10m4-14v18m4-15v6m4-4v2m4 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m6 12 4 4 8-9"/></symbol>
+    <symbol id="i-tempo" viewBox="0 0 24 24"><path d="M10 3h4l5 18H5L10 3Zm2 15 8-13m-5 3 4 2M9 15h2"/></symbol>
+    <symbol id="i-arrange" viewBox="0 0 24 24"><path d="M3 4h18M6 4v2m6-2v2m6-2v2M3 10h9v4H3zm6 7h12v4H9z"/></symbol>
+    <symbol id="i-guide" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.4 9.1C9.7 5.4 16 6 15 9.7c-.5 1.8-3 1.8-3 4M12 17v-.1"/></symbol>
     <symbol id="i-mic" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="13" rx="4"/><path d="M5 10v1a7 7 0 0 0 14 0v-1m-7 8v4m-3 0h6"/></symbol>
   </svg>
   <header class="bar nav">
@@ -90,7 +99,14 @@
                   <button type="button" class="plain" id="vocal" title="Load 24 seconds of spoken word and stereo surf" disabled><svg aria-hidden="true"><use href="#i-mic"/></svg>Try vocal demo</button>
                   <button type="button" class="plain" id="demo" title="Load 12 seconds of filtered stereo noise" disabled>Test signal</button>
                 </div>
-                <button type="button" id="backupHome" class="plain" disabled><svg aria-hidden="true"><use href="#i-backup"/></svg><span>Open a project backup</span></button>
+                <div class="projectEntry">
+                  <button type="button" id="importStemsHome" class="plain" aria-haspopup="dialog" aria-controls="stemImport" disabled><svg aria-hidden="true"><use href="#i-layers"/></svg>Import BandLab tracks</button>
+                  <button type="button" id="backupHome" class="plain" disabled><svg aria-hidden="true"><use href="#i-backup"/></svg><span>Open a project backup</span></button>
+                </div>
+                <div class="studioLinks" role="group" aria-label="About EffBandLab">
+                  <a class="sourceNote" href="https://github.com/judewashere/EffBandLab" target="_blank" rel="noopener noreferrer" aria-label="Open source on GitHub" title="View EffBandLab on GitHub"><svg role="img" aria-label="GitHub"><use href="#i-github"/></svg>Open source</a>
+                  <a class="coffee" href="https://buymeacoffee.com/judealxnder" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true"><use href="#i-coffee"/></svg>Buy me a coffee</a>
+                </div>
               </div>
               <svg class="fringe" viewBox="0 0 270 240" preserveAspectRatio="none" aria-hidden="true"><use href="#noise"/></svg>
             </div>
@@ -118,6 +134,7 @@
                     <defs><linearGradient id="played"><stop id="past" stop-color="currentColor" stop-opacity=".38"/><stop id="future" stop-color="currentColor"/></linearGradient></defs>
                     <path id="envelope" stroke="url(#played)"/>
                   </svg>
+                  <div id="beatRuler" aria-hidden="true"></div>
                   <i id="needle"></i>
                   <input type="range" id="seek" min="0" max="1" step="any" value="0" aria-label="Playback position">
                 </div>
@@ -139,6 +156,22 @@
                   <label title="Match playback loudness without changing the exported master"><input type="checkbox" id="level"> Match level</label>
                 </div>
               </div>
+            </div>
+            <div class="sessionBar" role="group" aria-label="Project tools">
+              <button type="button" id="toggleClick" class="plain" title="Metronome (M)" aria-label="Metronome" aria-pressed="false" disabled>
+                <svg aria-hidden="true"><use href="#i-tempo"/></svg><span>Click</span>
+              </button>
+              <button type="button" id="openTempo" title="Tempo, grid and count-in" aria-haspopup="dialog" aria-controls="tempoDialog" disabled>
+                <span id="tempoValue">120 BPM</span><span class="tempoArrow" aria-hidden="true"></span>
+              </button>
+              <span id="meterLabel"></span>
+              <span class="spacer"></span>
+              <button type="button" id="showArrange" class="plain" aria-controls="arrange" aria-haspopup="dialog" disabled>
+                <svg aria-hidden="true"><use href="#i-arrange"/></svg>Timeline
+              </button>
+              <button type="button" id="showGuide" class="plain" aria-controls="guideDialog" aria-haspopup="dialog">
+                <svg aria-hidden="true"><use href="#i-guide"/></svg>Guide
+              </button>
             </div>
           </div>
 
@@ -201,7 +234,10 @@
                 </div>
                 <div class="row">
                   <p id="clipLength"></p>
-                  <button type="button" id="align" class="plain">Start at playhead</button>
+                  <div class="timingButtons">
+                    <button type="button" id="align" class="plain">Start at playhead</button>
+                    <button type="button" id="alignGrid" class="plain" title="Move this layer’s start to the nearest grid line">Snap start</button>
+                  </div>
                 </div>
               </details>
               <div class="layerActions">
@@ -209,6 +245,14 @@
                 <button type="button" id="duplicateLayer" class="plain">Duplicate</button>
                 <button type="button" id="deleteLayer" class="plain">Remove</button>
               </div>
+            </div>
+            <div class="stemTools">
+              <button type="button" id="importStemsLayer" class="plain" aria-haspopup="dialog" aria-controls="stemImport" disabled>
+                <svg aria-hidden="true"><use href="#i-layers"/></svg>Import BandLab tracks
+              </button>
+              <button type="button" id="layerStems" class="plain" aria-haspopup="dialog" aria-controls="stems" hidden>
+                <svg aria-hidden="true"><use href="#i-share"/></svg>Export stems
+              </button>
             </div>
           </div>
 
@@ -304,10 +348,80 @@
       </div>
     </section>
   </main>
-  <input type="file" id="layerFiles" multiple accept="audio/*,.wav,.wave,.aif,.aiff,.flac,.m4a,.mp3" hidden>
+  <input type="file" id="stemInput" multiple accept=".zip,application/zip,application/x-zip-compressed,audio/*,.wav,.wave,.aif,.aiff,.aifc,.flac,.m4a,.mp3" hidden>
+  <input type="file" id="layerFiles" multiple accept="audio/*,.wav,.wave,.aif,.aiff,.flac,.m4a,.mp3,.zip,application/zip" hidden>
   <input type="file" id="samplerFile" accept="audio/*,.wav,.wave,.aif,.aiff,.flac,.m4a,.mp3" hidden>
-  <input type="file" id="file" multiple accept="audio/*,.wav,.wave,.aif,.aiff,.flac,.m4a,.mp3,.eblproj" hidden>
+  <input type="file" id="file" multiple accept="audio/*,.wav,.wave,.aif,.aiff,.flac,.m4a,.mp3,.eblproj,.zip,application/zip" hidden>
   <input type="file" id="reference" accept="audio/*,.wav,.wave,.aif,.aiff,.flac,.m4a,.mp3" hidden>
+  <dialog id="guideDialog" aria-labelledby="guideTitle">
+    <div class="guideHeader row">
+      <h1 id="guideTitle" tabindex="-1" autofocus><svg aria-hidden="true"><use href="#i-guide"/></svg>Studio guide</h1>
+      <button type="button" class="plain iconClose" id="closeGuide" aria-label="Close guide"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="guideContent">
+      <section id="guideIndex" aria-label="Browse guide">
+        <div class="guideSearchBox">
+          <input type="search" id="guideSearch" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off" autocapitalize="none">
+          <span id="guideResults" class="srOnly" role="status"></span>
+        </div>
+        <nav id="guideTopics" aria-label="Guide topics"></nav>
+        <p id="guideEmpty" role="status" hidden>No topics found. Try “takes”, “backups” or “MP3”.</p>
+      </section>
+      <article id="guideArticle" aria-labelledby="guideTopicTitle">
+        <button type="button" id="guideBack" class="plain">‹ All topics</button>
+        <h2 id="guideTopicTitle" tabindex="-1"></h2>
+        <p id="guideIntro"></p>
+        <button type="button" id="guideAction" hidden></button>
+        <ol id="guideSteps"></ol>
+        <p id="guideNote"></p>
+      </article>
+    </div>
+  </dialog>
+  <dialog id="arrange" aria-labelledby="arrangeTitle"></dialog>
+  <dialog id="tempoDialog" class="sessionDialog" aria-labelledby="tempoTitle">
+    <form id="tempoForm">
+      <div class="row">
+        <h1 id="tempoTitle" tabindex="-1" autofocus>Tempo &amp; grid</h1>
+        <button type="button" class="plain iconClose" id="cancelTempo" aria-label="Close tempo"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+      <div class="tempoFields">
+        <label>Tempo <span>30–300 BPM</span>
+          <input type="number" min="30" max="300" step="1" required inputmode="numeric" id="tempoBpm">
+        </label>
+        <button type="button" id="tapTempo">Tap tempo</button>
+        <label>Beats per bar
+          <input type="number" min="1" max="12" step="1" required inputmode="numeric" id="tempoBeats">
+        </label>
+        <label>Grid
+          <select id="tempoDivision">
+            <option value="1">1 beat</option>
+            <option value="2">½ beat</option>
+            <option value="4">¼ beat</option>
+          </select>
+        </label>
+      </div>
+      <label class="sessionCheck"><input id="tempoSnap" type="checkbox">Snap timeline edits to the grid</label>
+      <label class="sessionCheck"><input id="tempoRuler" type="checkbox" checked>Show grid on waveform</label>
+      <label class="tempoSelect">Recording count-in
+        <select id="tempoCount">
+          <option value="0">Off</option>
+          <option value="1">1 bar</option>
+          <option value="2">2 bars</option>
+          <option value="4">4 bars</option>
+        </select>
+      </label>
+      <div class="monitorCue">
+        <label class="sessionCheck"><input type="checkbox" id="tempoClick">Click during playback &amp; recording</label>
+        <label class="cueLevel">Click level<input id="clickLevel" type="range" min="1" max="100" value="42"><output for="clickLevel">42%</output></label>
+      </div>
+      <p>Count-in plays even with Click off. Use headphones when recording. The grid leaves audio speed unchanged.</p>
+      <p role="alert" id="tempoError" hidden></p>
+      <div class="actions">
+        <button type="button" class="plain" id="resetTempo">Defaults</button>
+        <button type="submit" class="primary" id="applyTempo">Apply</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="capture" aria-labelledby="captureTitle">
     <h1 id="captureTitle">Record audio</h1>
     <p id="capturePrivacy">Your take stays on this device.</p>
@@ -330,18 +444,46 @@
       <label class="listenOption"><input type="checkbox" id="listenAlong" checked> Play the mix while recording</label>
       <p>Use wired headphones to reduce delay and keep the mix out of your recording.</p>
     </div>
+    <button type="button" class="plain" id="captureTempo" aria-haspopup="dialog" aria-controls="tempoDialog">
+      <svg aria-hidden="true"><use href="#i-tempo"/></svg><span id="captureTempoText">120 BPM · Count-in off</span>
+    </button>
+    <div id="countDisplay" hidden>
+      <strong id="countBeat" aria-live="off">Ready</strong>
+      <span id="countRemaining"></span>
+    </div>
     <div id="takeDisplay" hidden>
       <div id="activeMic"></div>
       <time id="recordTime">0:00.0</time>
       <div id="micLevel" aria-hidden="true"><span></span></div>
     </div>
+    <div id="takeTray" hidden>
+      <div class="row">
+        <label for="takeChoice">Take</label>
+        <select id="takeChoice" aria-label="Choose a take"></select>
+      </div>
+      <div class="takeTools">
+        <button type="button" id="anotherTake">Another take</button>
+        <button type="button" id="compTakes" aria-haspopup="dialog">Comp takes</button>
+      </div>
+      <p id="takeAdvice"></p>
+      <label class="sessionCheck" id="keepAllLabel"><input type="checkbox" id="keepAll" checked>Keep alternate takes as muted layers</label>
+    </div>
     <p id="micStatus" role="status"></p>
     <div class="actions">
       <button type="button" id="cancelTake" class="plain">Cancel</button>
+      <button type="button" id="returnTakes" hidden>Review takes</button>
       <button type="button" id="hearTake" hidden>Listen</button>
       <button type="button" id="recordStart" class="recordAction"><span aria-hidden="true"></span>Start recording</button>
       <button type="button" id="recordStop" class="recordAction" hidden><span aria-hidden="true"></span>Stop</button>
       <button type="button" id="keepTake" class="primary" hidden>Add layer</button>
+    </div>
+  </dialog>
+  <dialog id="takeConfirm" aria-labelledby="takeConfirmTitle">
+    <h1 id="takeConfirmTitle">Discard these takes?</h1>
+    <p id="takeConfirmNote"></p>
+    <div class="actions">
+      <button type="button" id="takeBack" autofocus>Go back</button>
+      <button type="button" id="takeContinue" class="primary">Discard</button>
     </div>
   </dialog>
   <dialog id="sampler" aria-labelledby="sampleTitle">
@@ -503,6 +645,7 @@
         </form>
         <span id="backupDetails"></span>
       </div>
+      <p id="backupDraft" hidden>Timeline has a draft. Apply it before saving to include your latest cuts.</p>
       <p id="backupIncludes">Back up the full audio, including trimmed sections and any reference, with all layers and effects.</p>
       <div class="backupFiles">
         <button type="button" class="primary" id="downloadBackup"><svg aria-hidden="true"><use href="#i-share"/></svg>Download backup</button>
@@ -524,6 +667,12 @@
       <p id="backupPrivacy">This app keeps the last two saves for each project here. Clearing site data can erase them. Download a file for safekeeping.</p>
       <p id="backupState" role="status"></p>
       <div id="backupList"></div>
+      <details id="originHelp" hidden>
+        <summary>Moving projects to effbandlab.lol</summary>
+        <p id="fromOriginal" hidden>Local saves stay at the address where you made them. Use your original Home Screen app or <a href="https://effbandlab.nuttypitch64.chatgpt.site/" target="_blank" rel="noopener noreferrer">open the original studio</a> in the same browser. Download a backup there, then choose Open backup here.</p>
+        <p id="toCustom" hidden>Download a backup here, then choose Open backup at <a href="https://effbandlab.lol/" target="_blank" rel="noopener noreferrer">effbandlab.lol</a>. Keep this app until you have checked the restored mix.</p>
+        <p>Export personal presets separately from My presets.</p>
+      </details>
     </section>
     <section id="backupReview" hidden>
       <h2 id="reviewTitle"></h2>
@@ -549,7 +698,7 @@
   <dialog id="replaceMix" aria-labelledby="replaceTitle">
     <form method="dialog">
       <h1 id="replaceTitle">Replace this mix?</h1>
-      <p>Your current layers will close. Use Add layer to keep them and mix in another track.</p>
+      <p>Replacing closes this project, including any recordings. Download a backup first, or use Add layer to keep the mix and bring in another track.</p>
       <div class="actions">
         <button value="keep" autofocus>Keep mix</button>
         <button value="replace" class="primary">Replace</button>
@@ -650,9 +799,94 @@
       </div>
     </form>
   </dialog>
+  <dialog id="stemImport" class="sessionDialog" aria-labelledby="trackImportTitle">
+    <div class="row">
+      <h1 id="trackImportTitle" tabindex="-1" autofocus>Import BandLab tracks</h1>
+      <button type="button" id="closeTracks" class="plain iconClose" aria-label="Close track import"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <div id="trackImportContent">
+      <div id="bandInstructions">
+        <p>Choose a stems ZIP or several audio tracks together. Each track becomes a separate layer in this studio.</p>
+        <div class="bandSteps">
+          <h2>Get your tracks from BandLab</h2>
+          <p><strong>Web</strong> · Open Library, select the song and choose ⋯ → Download Stems. Use WAV if available.</p>
+          <p><strong>Phone</strong> · In Studio, open Mix View. Tap ⋯ on each track and export audio to Files.</p>
+          <p><a href="https://help.bandlab.com/hc/en-us/articles/115002959774-Downloading-Mixdowns-and-Tracks" target="_blank" rel="noopener noreferrer">BandLab export instructions ↗</a></p>
+        </div>
+        <p>Keep leading silence so everything lines up. Export instrument parts as audio. Project links, MIDI notes and automation won’t transfer.</p>
+        <p>Up to eight layers · WAV, M4A, MP3, AIFF or FLAC. Processing stays on this device.</p>
+      </div>
+      <div id="trackReview" hidden>
+        <h2 id="sourceTitle" dir="auto" tabindex="-1"></h2>
+        <label id="trackDestinationBox">Destination
+          <select id="trackDestination">
+            <option value="add">Add to this mix</option>
+            <option value="new">Start a new project</option>
+          </select>
+        </label>
+        <label id="trackVersionBox">Track versions
+          <select id="trackVersion">
+            <option value="dry">Dry</option>
+            <option value="processed">Processed</option>
+            <option value="">Both</option>
+          </select>
+        </label>
+        <div class="incomingHeader">
+          <button type="button" id="pickTracks">Select up to 8</button>
+          <button type="button" id="clearTracks" class="plain">Clear</button>
+        </div>
+        <div id="incomingTracks" role="group" aria-label="Tracks to import"></div>
+        <p id="trackImportSummary" role="status"></p>
+      </div>
+      <p id="trackImportNote" role="status"></p>
+      <progress id="trackImportProgress" max="1" aria-label="Track import progress" hidden></progress>
+      <p id="trackImportError" role="alert" hidden></p>
+    </div>
+    <div class="actions">
+      <button type="button" id="cancelTracks" class="plain">Cancel</button>
+      <button type="button" id="chooseTracks">Choose ZIP or tracks</button>
+      <button type="button" id="applyTracks" class="primary" hidden>Import tracks</button>
+    </div>
+  </dialog>
+  <dialog id="stems" class="sessionDialog" aria-labelledby="stemsTitle">
+    <div class="row">
+      <h1 id="stemsTitle" tabindex="-1" autofocus>Export stems</h1>
+      <button type="button" id="closeStems" class="plain iconClose" aria-label="Close stem export"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <div id="stemOptions">
+      <label for="stemMode">Audio per layer</label>
+      <select id="stemMode">
+        <option value="dry">Dry</option>
+        <option value="processed">Processed</option>
+        <option value="both">Both</option>
+      </select>
+      <p id="stemExplanation"></p>
+      <div role="group" aria-label="Select layers" class="stemSelection">
+        <button type="button" id="stemsAudible">Audible</button>
+        <button type="button" id="stemsAll">All</button>
+        <button type="button" id="stemsNone">None</button>
+      </div>
+      <div id="stemTracks" role="group" aria-label="Layers to include"></div>
+      <p id="stemWarning" hidden></p>
+      <p>Every file starts at zero and follows project trims and timing. Master effects, reference audio and the click stay out.</p>
+    </div>
+    <p id="stemResult" role="status" hidden></p>
+    <progress id="stemProgress" max="1" value="0" aria-label="Stem export progress" hidden></progress>
+    <p id="stemSize"></p>
+    <p role="alert" id="stemError" hidden></p>
+    <a id="stemRetry" hidden>Download ZIP again</a>
+    <div class="actions">
+      <button type="button" id="cancelStems">Cancel</button>
+      <button type="button" id="downloadStems" class="primary">Download ZIP</button>
+    </div>
+    <div id="stemLinks"></div>
+  </dialog>
   <dialog id="save" aria-labelledby="saveTitle" aria-describedby="summary">
     <form id="download">
-      <h1 id="saveTitle" tabindex="-1" autofocus>Export master</h1>
+      <div class="exportHeading">
+        <h1 id="saveTitle" tabindex="-1" autofocus>Export master</h1>
+        <button type="button" class="plain" id="openStems" aria-haspopup="dialog" aria-controls="stems">Export stems</button>
+      </div>
       <p id="summary"></p>
       <label>File name<input type="text" id="filename" autocomplete="off" maxlength="140" required></label>
       <label>Format<select id="format">
@@ -671,6 +905,7 @@
       <div id="exportError" role="alert" hidden></div>
       <div class="actions"><button type="button" id="cancel">Cancel</button><button type="submit" id="encode" class="primary">Download</button></div>
       <a id="retry" hidden>Download again</a>
+      <div id="exportLinks"></div>
     </form>
   </dialog>
   <script id="source-note">

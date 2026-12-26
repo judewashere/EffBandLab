@@ -81,6 +81,8 @@ try {
   }
   for (const other of ['blob:local-user-track', 'file:///mix.wav', scope + 'recording.wav', scope + 'demo/other.flac',
                         'https://www.bandlab.com/api/v1.3/effect-presets/example',
+                        'https://github.com/judewashere/EffBandLab', 'https://buymeacoffee.com/judealxnder', 'https://effbandlab.lol/',
+                        'https://effbandlab.nuttypitch64.chatgpt.site/',
                         scope + 'codec-source.zip', scope + 'voice.eblproj', 'https://unrelated.invalid/studio/engine/index.js']) {
     assert.equal(route(other), undefined);
   }

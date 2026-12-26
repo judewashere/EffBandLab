@@ -15,7 +15,8 @@ Start with the [local web build](README.md#run-from-source). For native work, us
 | `Sources/EffBandLabCore` | Shared C++20 engine, C API and capture buffers |
 | `Sources/EffBandLabStudio` and `Apple` | SwiftUI, device routing, codecs, app resources and entitlements |
 | `Sources/effbandlab-cli` | Command-line rendering and analysis |
-| `Web/engine` | WebAssembly, live mixer, worker, recorder, sampler, project format and local recovery |
+| `Web/engine` | WebAssembly, live mixer, worker, recorder, tempo, arranger, sampler, stem archives, project format and local recovery |
+| `Web/app.js`, `Web/guide.js` and `Web/stem-import.js` | Studio controls, offline help and local multitrack import |
 | `Web/codecs` | MP3, M4A, encoder bindings and notices |
 | `Web/tests`, `Tests` and `validation` | Browser, Apple and DSP checks |
 
@@ -38,6 +39,9 @@ node Web/tests/layers.mjs
 node Web/tests/live.mjs
 node Web/tests/live-resample.mjs
 node Web/tests/sampler.mjs
+node Web/tests/session.mjs
+node Web/tests/arrange.mjs
+node Web/tests/stem-archive.mjs
 node Web/tests/project.mjs
 node Web/tests/recovery.mjs
 node Web/tests/studio.mjs

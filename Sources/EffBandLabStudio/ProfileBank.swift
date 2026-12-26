@@ -108,7 +108,7 @@ struct ProfileBank: View {
             }
             Fader(title: "Intensity", value: $studio.controls.intensity, range: 0...100, step: 1, unit: "%", reset: 50)
                 .padding(.horizontal, compact ? 0 : 12).padding(.bottom, compact ? 0 : 8)
-                .help("At 0% the profile uses its lightest setting. Use Original to bypass processing.")
+                .help("At 0% the profile uses its lightest setting. Use \(studio.comparison) to bypass the master.")
         }.padding(compact ? 17 : 12).panel()
         .sheet(isPresented: $browsingPresets) {
             PresetBrowser(studio: studio)

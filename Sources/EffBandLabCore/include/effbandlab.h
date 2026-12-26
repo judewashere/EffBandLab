@@ -217,6 +217,11 @@ int32_t ebl_player_try_set_source(ebl_player *p, const ebl_audio *a);
 void ebl_player_set_source(ebl_player *p, const ebl_audio *a);
 /* One audio thread only. Never allocates, locks or blocks. */
 void ebl_player_render(ebl_player *p, float *left, float *right, int32_t frames);
+/* Same callback, also returning its zero-based source start frame. When
+ * non-NULL, advanced receives the audible frame count, zero while paused,
+ * priming or unavailable. Looping callbacks may span multiple wraps. */
+int64_t ebl_player_render_timed(ebl_player *p, float *left, float *right, int32_t frames,
+                               int32_t *advanced);
 /* Control thread. Live seeks and restarts prime compensated inserts here.
  * Callbacks during the handoff or extended warmup return silence without
  * advancing past the requested frame. */

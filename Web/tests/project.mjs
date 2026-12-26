@@ -30,13 +30,33 @@ function webFixture() {
 const codec = createProjectCodec(500000);
 const bytes = async blob => Buffer.from(await blob.arrayBuffer());
 const golden = await bytes(await codec.encode(webFixture()));
+const grid = {bpm:137,beats:7,division:4,snap:false,countIn:2};
+const withGrid = {...webFixture(),tempo:grid};
+const v2 = await bytes(await codec.encode(withGrid));
 const fixtures = process.env.EBL_PORTABLE_FIXTURES;
 if (fixtures) {
   mkdirSync(fixtures, {recursive:true});
   writeFileSync(join(fixtures, 'web.eblproj'), golden);
-  console.log('Wrote the web interoperability fixture.');
+  writeFileSync(join(fixtures, 'web-tempo.eblproj'), v2);
+  const appleGrid = join(fixtures, 'apple-tempo.eblproj');
+  if (existsSync(appleGrid)) {
+    const result = await codec.decode(new Blob([readFileSync(appleGrid)]));
+    assert.deepEqual(result.tempo, grid);
+    assert.deepEqual((await codec.decode(await codec.encode(result))).tempo,grid);
+    console.log('Read and round-tripped the Apple v2 tempo fixture.');
+  }
+  console.log('Wrote both web interoperability fixtures.');
 }
 assert.deepEqual(await codec.decode(new Blob([golden])), webFixture());
+assert.deepEqual(await codec.decode(new Blob([v2])),withGrid);
+assert.equal(inspect(v2).m.version,2);
+const standard = {bpm:120,beats:4,division:1,snap:true,countIn:0};
+assert.deepEqual(await bytes(await codec.encode({...webFixture(),tempo:standard})),golden);
+for (const bad of [null,{},42,[],{bpm:0},{bpm:300.01},{beats:false},{beats:0},{division:3},{snap:1},
+    {countIn:3},{extra:1}]) {
+  const tempo = bad?.constructor === Object ? Object.keys(bad).length ? {...grid,...bad} : bad : bad;
+  await assert.rejects(codec.encode({...withGrid,tempo}));
+}
 
 function inspect(file) {
   assert.equal(file.toString('ascii', 0, 8), 'EBLPROJ1');
@@ -325,6 +345,13 @@ for (const select of [x=>x, x=>x.reference, x=>x.controls, x=>x.layers[0],
   await reject(rebuild(extra));
 }
 
+for (const edit of [x=>delete x.tempo, x=>x.version=1, x=>x.version=3, x=>x.tempo.bpm=0,
+  x=>x.tempo.bpm=33.3, x=>x.tempo.beats=13, x=>x.tempo.division=0, x=>x.tempo.snap='true',
+  x=>x.tempo.countIn=8, x=>x.tempo.extra=false, x=>delete x.tempo.beats]) {
+  const candidate = inspect(v2).m;
+  edit(candidate);
+  await reject(rebuild(candidate));
+}
 for (const edit of [
   x=>x.format = 'other.project', x=>x.version = 2, x=>x.active = 2, x=>x.active = -.5,
   x=>x.name = '', x=>x.name = '\u2028', x=>x.name = 'x'.repeat(1025), x=>x.name = '\ud801',

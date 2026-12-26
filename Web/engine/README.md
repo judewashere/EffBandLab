@@ -88,6 +88,7 @@ discardButton.onclick = () => recorder.cancel();
 - The take has one shared mono Float32Array in `left` and `right`, plus `channels: 1`, `sampleRate`, `frames`, `peak`, `offset`, `startFrame`, `mode`, `reason`, `deviceId` and `deviceLabel`. Use `{track: take, offset: take.offset}` when adding to an existing mix. Audio stays in memory.
 - Set `offset` in project seconds, `projectRate` in Hz and `otherFrames` to the total input frames already held by the mix. The capture limit reserves room for the playhead offset, rate conversion and other layers. The default `frameLimit` is 36 million frames. `minimumSeconds` defaults to zero with at least one sample required. The studio requests 0.1 seconds.
 - The optional `unlock` factory returns a shared AudioContext or a promise for one. The engine closes only contexts it creates. Supply `guide` to `start()` as an AudioBuffer or planar PCM to play the backing track from the requested offset. The input never feeds the speakers. Wired headphones help reduce device delay and prevent microphone bleed.
+- `leadIn` is a finite number of seconds from 0 through 96. The input gate and backing share the target frame. `onStart` receives `context`, `startFrame` and `sampleRate` once the input is armed. Schedule monitoring relative to `startFrame / sampleRate`. The permission prompt consumes none of the count-in. See [the capture controller](../recorder.js) for how pending takes survive a canceled second pass.
 - AudioWorklet uses a scheduled frame on the guide's audio clock and transfers 4,096-sample PCM packets plus the final partial packet. The older-browser ScriptProcessor fallback uses buffered callbacks, so its start timing is approximate. Neither mode measures physical input or headphone latency.
 - Leaving the page interrupts capture and stops the stream. If a permission request resolves after cancellation, the late stream is released. If the audio thread is suspended before flushing its tail, completed packets remain available as an interrupted take.
 
@@ -145,7 +146,7 @@ const context = new AudioContext();
 await context.resume();
 const live = await createLiveOutput(context, engine.module, context.destination,
   event => console.log(event));
-const project = {items: [
+const project = {rate: 48000, items: [
   {id: 1, track: first, fx: [echo]},
   {id: 2, track: second, offset: 1.5, pan: .25}
 ]};
@@ -169,6 +170,78 @@ async function finishListening() {
 Reuse each layer ID and its immutable `track` while editing controls. A new source needs a new object. The worklet receives a private PCM copy once per attached source. A layer’s `fxBypass` skips its entire chain. Resolve the master rack to an empty array when bypassed. `original: true` keeps the adjusted layer mix and skips the final inserts and mastering profile.
 
 `live.mode` reports `worklet` or `buffered`. The latter is a ScriptProcessor fallback. The studio can also play an offline render when live preparation fails. See [live timing and continuity tests](../../validation/live.md) for latency compensation, transport, smoothing and finite input. Offline export uses the worker to mix the same sources and controls. A final whole-file peak check can reduce the exported level.
+
+### Click, tempo and capture
+
+[tempo.js](tempo.js) exports `defaultTempo`, `checkedTempo`, `tapTempo`, `nearestGrid`, `countInSeconds` and `clickClock`. Use the same validated grid for editing, recording and [portable projects](../../docs/PROJECTS.md#file-format-for-contributors). The clock computes every beat from the time origin to avoid accumulating rounding error. Its short monitor pulses connect directly to the listening destination.
+
+```js
+import { checkedTempo, countInSeconds, clickClock } from './engine/tempo.js';
+
+const tempo = checkedTempo({bpm: 137, beats: 4, division: 2, snap: true, countIn: 1});
+let clock;
+const mic = engine.createRecorder({
+  onStart({context, startFrame, sampleRate}) {
+    clock = clickClock(context, {tempo, level: .25, start: startFrame / sampleRate,
+      offset: 0, count: true, click: false});
+  }
+});
+async function recordPass() {
+  try {
+    return await mic.start({projectRate: 48000, offset: 0, leadIn: countInSeconds(tempo)});
+  } finally {
+    clock?.stop();
+  }
+}
+```
+
+Call `recordPass` from a user gesture and `mic.stop()` from the stop control. The example plays just the count-in. Set `click: true` for a continuing beat. Stop a playback clock before seeking or changing the loop, and start a new clock at the revised offset. The [studio clock controller](../tempo.js) handles interruptions, pulse indicators, looping and count-in with the continuous click disabled.
+
+### Arrange clips and comp takes
+
+[arrange.js](arrange.js) edits up to 128 clips without changing the source planes. Start with a project containing a `rate` and an `items` array of mixer layers. Clip ranges use integer project frames with the right endpoint excluded. A take starts at frame zero of its untrimmed material, after source-rate conversion. A clip’s `start` places it on the project clock.
+
+```js
+import { createArrangement, renderArrangement } from './engine/arrange.js';
+
+const editor = createArrangement(project, 0, 24_000_000);
+const clip = editor.selected;
+if (clip.length > 1) {
+  editor.split(clip.start + Math.floor(clip.length / 2));
+  editor.edit({gainDb: -3});
+}
+const edited = await renderArrangement(editor, {mixLayers: engine.mixLayers});
+```
+
+`split` selects the right-hand clip. Use `appendSources(items)` to expose newly added layers to the existing draft while preserving clip indices and undo history. Use `edit({start, from, length, gainDb, fadeIn, fadeOut})` to change individual fields. `neighbors()` returns overlapping clips eligible for `crossfade(id)`. Use `comp(sourceIndex, from, to, blendFrames)` to replace the corresponding time span while keeping later material in place. Group drag updates with a common edit key, then call `endEdit()`. `undo()` and `redo()` change the draft.
+
+The renderer accepts `signal` and `onProgress`. It returns dry stereo PCM with `offset` in seconds. Use it as `{track: edited, offset: edited.offset}`. Replacing a layer affects its source. Adding a layer preserves earlier passes. Only applied PCM and the layers you retain are saved.
+
+### Export and reopen stems
+
+```js
+import { stemPlan, exportStems } from './engine/stems.js';
+import { readStemArchive } from './engine/stem-archive.js';
+import { readTrack } from './audio.js';
+
+const frameLimit = 24_000_000;
+const {layers} = stemPlan(project, frameLimit);
+const selected = layers.filter(layer => layer.audible).map(layer => layer.index);
+if (selected.length) {
+  const zip = await exportStems({project, frameLimit, mode: 'dry',
+    selected, mixLayers: engine.mixLayers});
+  const archive = await readStemArchive(zip, {frameLimit});
+  const file = await archive.read(archive.entries[0]);
+  const track = await readTrack(file, engine, frameLimit);
+  console.log(file.name, track.sampleRate, track.left.length);
+}
+```
+
+`selected` contains explicit zero-based layer indices and overrides mute and solo. `mode` is `'dry'`, `'processed'` or `'both'`. Dry preserves timing and trims. Processed includes active track inserts, gain and pan. All files are stereo 32-bit float WAVs padded to the project duration. The archive excludes the master chain, profile, click and reference. Export accepts an `AbortSignal` as `signal` and an `onProgress(fraction, filename)` callback.
+
+The reader lists entries before decoding. `skipped` counts all omitted entries, including `skippedAudio` recognized audio files that are empty, oversized, encrypted or use unsupported compression. Pass an original entry object to `archive.read(entry, {signal, onProgress})`. Extraction is serialized and verifies the declared size and CRC. Support covers stored and DEFLATE entries. Compressed files require `DecompressionStream('deflate-raw')`. If unsupported, extract the ZIP outside the app and choose the audio files together.
+
+The browser reader accepts ZIPs below 4 GiB with up to 1,024 directory entries and 256 selectable audio entries. The central directory is capped at 8 MiB and total declared expansion at 8 GiB. Individual files are also limited by the device frame budget. The studio accepts eight layers in a project. [Track import](../stem-import.js) and [the studio](../app.js) prepare selected files before installing the candidate mix, so a cancel or decoder failure leaves the prior project available.
 
 ### Sampler and project files
 
@@ -225,9 +298,15 @@ node Web/tests/layers.mjs
 node Web/tests/live.mjs
 node Web/tests/live-resample.mjs
 node Web/tests/sampler.mjs
+node Web/tests/session.mjs
+node Web/tests/arrange.mjs
+node Web/tests/stem-archive.mjs
 node Web/tests/project.mjs
 node Web/tests/recovery.mjs
 node Web/tests/recorder.mjs
+node Web/tests/microphones.mjs
+python3 scripts/build-web.py
+node Web/tests/studio.mjs
 python3 Tests/flac/roundtrip.py
 ```
 

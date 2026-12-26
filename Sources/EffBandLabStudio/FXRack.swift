@@ -159,6 +159,7 @@ struct FXRackSheet: View {
             HStack {
                 Text("Live effects").font(.title2.bold())
                 Spacer()
+                GuideButton(topic: .effects, iconOnly: true)
                 Button(pendingImport == nil ? "Done" : "Cancel") {
                     if pendingImport != nil { pendingImport = nil } else { dismiss() }
                 }.buttonStyle(ActionButton(compact: true)).keyboardShortcut(.cancelAction)

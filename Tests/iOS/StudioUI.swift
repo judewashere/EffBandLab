@@ -41,6 +41,20 @@ final class StudioUI: XCTestCase {
         }
         XCTAssertTrue(app.buttons["Try vocal demo"].waitForExistence(timeout: 15))
         shot("01-Home")
+        // The guide and credits are local. Check both support links
+        // without opening a browser or contacting an external service.
+        XCTAssertTrue(app.descendants(matching: .any)["studio.coffee"].firstMatch.exists)
+        XCTAssertTrue(app.descendants(matching: .any)["studio.source"].firstMatch.exists)
+        touch("guide.open")
+        touch("guide.licenses")
+        XCTAssertTrue(app.staticTexts["Credits and licenses"].firstMatch.waitForExistence(timeout: 5))
+        touch("source.done")
+        XCTAssertTrue(app.textFields["guide.search"].firstMatch.waitForExistence(timeout: 6))
+        shot("01b-Guide")
+        touch("guide.topic.start")
+        XCTAssertTrue(app.buttons["guide.all"].firstMatch.waitForExistence(timeout: 5))
+        shot("01c-GuideStart")
+        touch("guide.done")
         checkRecord("01a-Record")
         touch("backup.open")
         let restoreFile = app.buttons["backup.restore"].firstMatch
@@ -55,6 +69,27 @@ final class StudioUI: XCTestCase {
         let ready = app.buttons["Export master"].firstMatch
         XCTAssertTrue(ready.wait(for: \.isEnabled, toEqual: true, timeout: 20))
         shot("02-Demo")
+        touch("tempo.open")
+        XCTAssertTrue(app.textFields["tempo.bpm"].firstMatch.waitForExistence(timeout: 6))
+        shot("02b-Tempo")
+        touch("tempo.done")
+        touch("tempo.grid")
+        XCTAssertTrue(app.buttons["tempo.grid"].firstMatch.isSelected)
+        touch("studio.timeline")
+        let closeTimeline = app.buttons["timeline.close"].firstMatch
+        XCTAssertTrue(closeTimeline.waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["timeline.play"].firstMatch.exists)
+        shot("02c-Timeline")
+        let undoClip = app.buttons["timeline.undo"].firstMatch
+        XCTAssertFalse(undoClip.isEnabled)
+        touch("timeline.duplicate")
+        XCTAssertTrue(undoClip.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        shot("02d-DuplicateClip")
+        undoClip.tap()
+        XCTAssertTrue(undoClip.wait(for: \.isEnabled, toEqual: false, timeout: 5))
+        closeTimeline.tap()
+        XCTAssertTrue(closeTimeline.waitForNonExistence(timeout: 8))
+        touch("tempo.grid")
         checkRecord("02a-Overdub")
         XCTAssertTrue(ready.isEnabled)
         touch("Original")
@@ -157,6 +192,18 @@ final class StudioUI: XCTestCase {
         touch("Export master")
         XCTAssertTrue(app.buttons["Credits and licenses"].waitForExistence(timeout: 6))
         shot("07-Export")
+        XCTAssertTrue(app.descendants(matching: .any)["studio.source"].firstMatch.exists)
+        XCTAssertTrue(app.descendants(matching: .any)["studio.coffee"].firstMatch.exists)
+        touch("Stems")
+        XCTAssertTrue(app.buttons["stems.layer.0"].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["stems.layer.0"].firstMatch.isSelected)
+        touch("stems.none")
+        XCTAssertFalse(app.buttons["export.save"].firstMatch.isEnabled)
+        touch("stems.audible")
+        touch("Both")
+        XCTAssertTrue(app.buttons["export.save"].firstMatch.isEnabled)
+        shot("07a-Stems")
+        touch("export.cancel")
     }
 
     #if targetEnvironment(simulator)
@@ -215,6 +262,85 @@ final class StudioUI: XCTestCase {
         let voice = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "A Dream Within a Dream"))
         XCTAssertTrue(voice.firstMatch.waitForExistence(timeout: 6))
         shot("12-FileRestored")
+    }
+
+    // A two-layer synthetic project generates four dry/processed WAVs. The
+    // importer must present two version choices, never double the channels.
+    func testStemsZIPAfterRelaunch() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let location = app.buttons.matching(NSPredicate(format: "label IN %@", ["On My iPhone", "On My iPad"])).firstMatch
+        func shot(_ label: String) {
+            let take = XCTAttachment(screenshot: app.screenshot())
+            take.name = label
+            take.lifetime = .keepAlways
+            add(take)
+        }
+        func button(_ label: String) -> XCUIElement { app.buttons[label].firstMatch }
+        func tap(_ label: String) {
+            let target = button(label)
+            XCTAssertTrue(target.waitForExistence(timeout: 15), "Missing \(label)")
+            XCTAssertTrue(target.wait(for: \.isEnabled, toEqual: true, timeout: 20), "Disabled \(label)")
+            target.tap()
+        }
+        app.launch()
+        tap("Test signal")
+        let ready = button("Export master")
+        XCTAssertTrue(ready.wait(for: \.isEnabled, toEqual: true, timeout: 20))
+        tap("layers.open")
+        XCTAssertTrue(button("layers.import").waitForExistence(timeout: 10))
+        tap("layers.duplicate")
+        XCTAssertTrue(button("layers.select.1").waitForExistence(timeout: 20))
+        tap("layers.done")
+        tap("Export master")
+        tap("Stems")
+        tap("Both")
+        tap("export.save")
+        let save = button("Save")
+        XCTAssertTrue(save.waitForExistence(timeout: 25))
+        if !save.isEnabled && location.exists && location.isHittable { location.tap() }
+        tap("Save")
+        XCTAssertTrue(save.waitForNonExistence(timeout: 15))
+        XCTAssertTrue(ready.wait(for: \.isEnabled, toEqual: true, timeout: 20))
+        app.terminate()
+        app.launch()
+        tap("stems.import")
+        XCTAssertTrue(button("stems.choose").waitForExistence(timeout: 8))
+        shot("13-ImportTracks")
+        tap("stems.choose")
+        let archive = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH 'Stereo test signal'")).firstMatch
+        // Files frequently restores the folder used by the backup test.
+        // Tapping its already-selected Browse tab goes up to Locations.
+        if !archive.waitForExistence(timeout: 4) {
+            let local = app.cells.matching(NSPredicate(format: "label IN %@", ["On My iPhone", "On My iPad"])).firstMatch
+            if !local.exists && button("Browse").exists && button("Browse").isHittable { tap("Browse") }
+            if !archive.waitForExistence(timeout: 2) {
+                if local.waitForExistence(timeout: 3) && local.isHittable { local.tap() }
+                else if location.exists && location.isHittable { location.tap() }
+            }
+        }
+        XCTAssertTrue(archive.waitForExistence(timeout: 10))
+        XCTAssertTrue(archive.isHittable && archive.isEnabled)
+        shot("14-StemPicker")
+        archive.tap()
+        if !button("stems.commit").waitForExistence(timeout: 2) {
+            if button("Open").exists { tap("Open") }
+            else if button("Done").exists { tap("Done") }
+        }
+        XCTAssertTrue(button("stems.part.1").waitForExistence(timeout: 15))
+        XCTAssertFalse(button("stems.part.2").exists)
+        XCTAssertTrue(button("stems.part.0").isSelected)
+        shot("15-ChooseTracks")
+        tap("stems.clear")
+        XCTAssertFalse(button("stems.commit").isEnabled)
+        tap("stems.first")
+        tap("stems.commit")
+        XCTAssertTrue(button("layers.select.1").waitForExistence(timeout: 40))
+        XCTAssertFalse(button("layers.select.2").exists)
+        shot("16-ImportedLayers")
+        tap("layers.done")
+        XCTAssertTrue(ready.wait(for: \.isEnabled, toEqual: true, timeout: 20))
     }
     #endif
 }

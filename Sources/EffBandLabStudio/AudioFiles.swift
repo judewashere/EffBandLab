@@ -241,7 +241,7 @@ final class StereoPCM: @unchecked Sendable {
     }
 }
 
-private final class ExportProgress {
+final class ExportProgress {
     let handler: @Sendable (Double) -> Void
     var last = -1.0
     init(_ handler: @escaping @Sendable (Double) -> Void) { self.handler = handler }

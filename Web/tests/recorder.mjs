@@ -80,7 +80,11 @@ function testWindow() {
   Object.assign(globalThis, {window, document: window.document, location: window.location});
   for (const dialog of document.querySelectorAll('dialog')) {
     dialog.showModal = () => { dialog.open = true; };
-    dialog.close = () => { dialog.open = false; dialog.dispatchEvent(new window.Event('close')); };
+    dialog.close = value => {
+      if (value !== undefined) dialog.returnValue = value;
+      dialog.open = false;
+      dialog.dispatchEvent(new window.Event('close'));
+    };
   }
   return window;
 }
@@ -201,6 +205,9 @@ try {
   await delay(1);
   assert.equal($('keepTake').hidden,false);
   click('cancelTake');
+  assert($('takeConfirm').open);
+  click('takeContinue');
+  await delay(1);
   click('recordLayer');
   click('recordStart');
   await delay(1);
@@ -323,6 +330,11 @@ async function appChecks() {
       assert.equal($('layerList').children.length, i + 1);
       assert.equal($('layerList').lastElementChild.querySelector('strong').textContent, 'Vocal take ' + (i + 1));
       if (i === 0) {
+        click('demo');
+        assert($('replaceMix').open, 'A single recording must not be replaced silently');
+        $('replaceMix').close('keep');
+        await delay(1);
+        assert.equal($('layerList').firstElementChild.querySelector('strong').textContent,'Vocal take 1');
         $('seek').value = .5;
         $('seek').dispatchEvent(new app.Event('input'));
       }
@@ -561,6 +573,35 @@ async function engineChecks(engine) {
   assert.equal(guideStops, guideCount + 1);
   assert.equal(streams.at(-1).readyState, 'ended');
   assert.equal(worklet.port.onmessage, null);
+  for (const stopFirst of [true, false]) {
+    for (const event of ['onprocessorerror','onmessageerror']) {
+      const interrupted = recorder.start({guide:preview.selected,leadIn:1.75,offset:.025});
+      await delay(1);
+      const frame = Math.ceil((ctx.currentTime + .12 + 1.75) * ctx.sampleRate);
+      assert.equal(worklet.config.frame, frame);
+      assert.deepEqual(guides.at(-1),[frame / ctx.sampleRate,.025]);
+      const block = new Float32Array(4096).fill(.375);
+      worklet.send(block);
+      if (stopFirst) recorder.stop();
+      if (event === 'onprocessorerror') worklet.onprocessorerror();
+      else worklet.port.onmessageerror();
+      const recovered = await interrupted;
+      assert.equal(recovered.reason,'interrupted');
+      assert.deepEqual(recovered.left,block);
+      assert.equal(streams.at(-1).readyState,'ended');
+      assert.equal(worklet.port.onmessage,null);
+    }
+  }
+  for (const leadIn of [-1,NaN,Infinity,97]) await assert.rejects(recorder.start({leadIn}),/count-in/);
+  const originalTimer = globalThis.setTimeout;
+  const stalled = createRecorder({unlock:() => new Promise(()=>{})});
+  try {
+    globalThis.setTimeout = (fn,ms,...rest) => originalTimer(fn, ms === 10000 ? 5 : ms, ...rest);
+    await assert.rejects(stalled.start(), {name:'TimeoutError'});
+    assert.equal(streams.at(-1).readyState,'ended');
+    assert.equal(stalled.state,'idle');
+  } finally { globalThis.setTimeout = originalTimer; stalled.dispose(); }
+  console.log('Mic setup timeout, partial packet recovery and count-in/guide clock alignment passed.');
   const badData = recorder.start();
   await delay(1);
   worklet.send('corrupt');

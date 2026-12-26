@@ -122,6 +122,7 @@ struct PresetBrowser: View {
                 Text("My presets").font(.title2.bold()).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if !compact { importButtons }
+                GuideButton(topic: .presets, iconOnly: true)
                 Button(reading ? "Cancel" : "Done") {
                     if reading { pendingImport = nil } else { dismiss() }
                 }.buttonStyle(ActionButton(compact: true)).keyboardShortcut(.cancelAction)

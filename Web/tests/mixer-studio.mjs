@@ -194,6 +194,9 @@ export async function mixerChecks({$, click, idle, input, load, save, takes, unt
     fire($(id),'change');
   };
   choose('file',files);
+  assert($('replaceMix').open, 'Removing a layer still leaves an edited project');
+  $('replaceMix').close('replace');
+  await until(()=>rows().length === 2, 'replace last edited layer');
   await idle();
   assert.equal(rows().length,2);
   assert.equal($('title').textContent,'<Lead>');

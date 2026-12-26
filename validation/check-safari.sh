@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 case "${1:-}" in
     '') public='' ;;
-    --public) public='https://effbandlab.nuttypitch64.chatgpt.site/' ;;
+    --public) public='https://effbandlab.lol/' ;;
     *) echo 'Usage: validation/check-safari.sh [--public]' >&2; exit 1 ;;
 esac
 test -f dist/EffBandLab-Web.zip || { echo 'Run python3 scripts/build-web.py first.' >&2; exit 1; }

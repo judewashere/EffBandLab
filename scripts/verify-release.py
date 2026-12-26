@@ -87,7 +87,8 @@ def check_app():
         require((resources.parent / 'demo/dream.flac').read_bytes() == (ROOT / 'Web/demo/dream.flac').read_bytes(),
                 'Missing or stale vocal demo in Mac app')
         source = ROOT / 'Sources/EffBandLabStudio/Resources/Codecs'
-        for name in ['EffBandLabCodecs.js', 'OfflineBridge.js', 'ThirdPartyNotices.txt', 'BandLabImport.js']:
+        for name in ['EffBandLabCodecs.js', 'OfflineBridge.js', 'ThirdPartyNotices.txt', 'BandLabImport.js',
+                     'GitHub_Invertocat_White.png']:
             require((resources / name).read_bytes() == (source / name).read_bytes(),
                     f'Stale Apple resource {name}')
 
@@ -110,9 +111,16 @@ def check_web():
         'recordStart', 'recordStop', 'keepTake', 'routeTrack', 'routeMaster',
         'addEffect', 'editInserts', 'showSampler', 'sampleRecord', 'sampleMonitor',
         'addKeys', 'backups', 'saveHere', 'backupAuto', 'downloadBackup', 'openBackup',
+        'importStemsHome', 'importStemsLayer', 'stemImport', 'chooseTracks', 'applyTracks',
+        'openTempo', 'tempoCount', 'toggleClick', 'showArrange', 'arrange', 'anotherTake',
+        'keepAll', 'compTakes', 'openStems', 'layerStems', 'downloadStems', 'showGuide', 'guideDialog',
     ]
     for control in controls:
         require(files['index.html'].count(f'id="{control}"'.encode()) == 1, f'Missing control {control}')
+    for url in ('https://github.com/judewashere/EffBandLab', 'https://buymeacoffee.com/judealxnder'):
+        require(files['index.html'].count(f'href="{url}"'.encode()) == 1, 'Missing support link ' + url)
+        require(url.encode() in (ROOT / 'Sources/EffBandLabStudio/StudioGuide.swift').read_bytes(),
+                'Different Apple support link ' + url)
     for name in web['FILES']:
         data = (ROOT / 'Web' / name).read_bytes()
         require(files[name] == data, f'Stale hosted {name}')

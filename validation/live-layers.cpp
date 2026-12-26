@@ -558,7 +558,10 @@ void longPreroll() {
     float l[128], r[128];
     int silent = 0;
     for (;;) {
-      callback(p.get(), l, r, 128);
+      int32_t advanced = -1;
+      const auto at = ebl_player_render_timed(p.get(), l, r, 128, &advanced);
+      CHECK(at == std::llround(start * sr));
+      CHECK(advanced == (l[127] == 0 ? 0 : 128));
       ebl_player_meters(p.get(), &meters);
       CHECK(meters.playing);
       if (l[127] != 0) break;
@@ -572,6 +575,100 @@ void longPreroll() {
     NEAR(r[0], -.25 * dbToLin(-96) / 480., 1.e-12);
   }
   std::puts("PASS  extended pitch preroll holds the requested frame and never exposes untreated audio");
+}
+
+void timedTransport() {
+  float l[128]{}, r[128]{};
+  int32_t advanced = -1;
+  CHECK(!ebl_player_render_timed(nullptr, l, r, 128, &advanced) && advanced == 0);
+  auto p = player(191);
+  auto read = [&](int64_t start, int32_t valid) {
+    const auto frame = ebl_player_render_timed(p.get(), l, r, 128, &advanced);
+    CHECK(frame == start && advanced == valid);
+  };
+  read(0, 0);
+  ebl_player_set_playing(p.get(), 1);
+  read(0, 128);
+  read(128, 63);
+  read(191, 0);
+  ebl_player_set_playing(p.get(), 1);
+  ebl_player_seek(p.get(), 175. / sr);
+  ebl_player_set_loop(p.get(), 1);
+  read(175, 128);
+  read(112, 128);
+  ebl_player_set_playing(p.get(), 0);
+  read(49, 0);
+  read(49, 0);
+  CHECK(ebl_player_render_timed(p.get(), l, r, 128, nullptr) == 49);
+  std::puts("PASS  timed monitor callback at EOF, seek, loop, pause and release");
+}
+
+void rapidReplacements() {
+  const auto source = test::handle(constant(sr, .5f, -.25f));
+  // The first layered live program replaces an audible low-level dry
+  // timeline. The incoming pre-master mix is 100 times louder.
+  {
+    PlayerPtr p(ebl_player_create(), ebl_player_free);
+    const auto nominal = test::handle(constant(sr, .005f, -.0025f));
+    CHECK(ebl_player_try_set_source(p.get(), nominal.get()));
+    ebl_player_set_playing(p.get(), 1);
+    const auto previous = hear(p.get(), 1024);
+    auto clip = layer(source);
+    Rows master;
+    add(master, {1, -96});
+    CHECK(ebl_player_set_layers(p.get(), &clip, 1, master.data(), 1, nullptr, 0));
+    const auto heard = hear(p.get(), 1024);
+    NEAR(heard.l[0], previous.l.back(), 1.e-9);
+    NEAR(heard.r[0], previous.r.back(), 1.e-9);
+    CHECK(samplePeak(heard) < .0051 && heard.l[480] < .00001);
+  }
+  for (int mode = 0; mode < 4; ++mode) {
+    PlayerPtr p(ebl_player_create(), ebl_player_free);
+    CHECK(ebl_player_try_set_source(p.get(), source.get()));
+    auto s = test::defaults();
+    s.auto_gain = 0;
+    const auto *master = (mode & 1) ? &s : nullptr;
+    auto clip = layer(source);
+    Rows fx;
+    add(fx, {1, -96}); add(fx, {1, 0}); add(fx, {1, 0}); add(fx, {1, 0});
+    auto set = [&](int count) {
+      if (mode & 2)
+        CHECK(ebl_player_set_layers(p.get(), &clip, 1, fx.data(), count, master, -4.5));
+      else CHECK(ebl_player_set_live(p.get(), fx.data(), count, master, -4.5));
+    };
+    set(1);
+    ebl_player_set_playing(p.get(), 1);
+    auto before = hear(p.get(), 4096);
+    CHECK(samplePeak(before) < .0001);
+    // Two to four replacements between callbacks. Only the last two
+    // graphs can still exist, neither is the one that was audible.
+    for (int n = 2; n <= 4; ++n) {
+      for (int i = 0; i < n; ++i) set(2 + i % 3);
+      const auto next = hear(p.get(), 1024);
+      CHECK(next.l.front() == before.l.back() && next.r.front() == before.r.back());
+      CHECK(samplePeak(next) < .0001);
+      set(1);
+      before = hear(p.get(), 1024);
+      CHECK(samplePeak(before) < .0001);
+    }
+    // Interrupt a fade to a loud program after only its first frame. The
+    // never-audible loud program must not become the next fade source.
+    fx[1] = 0;
+    set(2);
+    CHECK(samplePeak(hear(p.get(), 1)) < .0001);
+    fx[1] = -96;
+    set(3);
+    CHECK(samplePeak(hear(p.get(), 128)) < .0001);
+    // A normal single change still crossfades across the full 10 ms.
+    if (!master) {
+      fx[1] = 0;
+      set(1);
+      auto normal = hear(p.get(), 641);
+      CHECK(normal.l[0] < .0001 && normal.l[240] > .24 && normal.l[240] < .26);
+      CHECK(normal.l[480] == .5f && normal.r[480] == -.25f);
+    }
+  }
+  std::puts("PASS  rapid live replacements, interrupted transitions and ordinary 10 ms fades");
 }
 
 void concurrency() {
@@ -666,6 +763,8 @@ int main(int argc, char **argv) {
       replay();
       quietSeek();
       longPreroll();
+      timedTransport();
+      rapidReplacements();
     } else CHECK(argc == 2 && std::string(argv[1]) == "--threads");
     concurrency();
   } catch (const std::exception &e) {

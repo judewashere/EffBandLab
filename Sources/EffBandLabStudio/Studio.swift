@@ -21,6 +21,14 @@ import EffBandLabCore
     private(set) var arrangement = Arrangement()
     var inserts: [FXStage] { arrangement.selected?.inserts ?? pendingInserts }
     var comparison: String { arrangement.mixed ? "Mix" : "Original" }
+    var tempo = TempoGrid() {
+        didSet { track?.player.beats.set(tempo) }
+    }
+    var showTimeline = false
+    var stemImport: StemImport? {
+        didSet { if oldValue !== stemImport { oldValue?.cancel() } }
+    }
+    var showImportedLayers = false
     var showLayers = false
     var nextLayerTool: LayerTool?
     var pendingReplacement: TrackSource?
@@ -64,6 +72,10 @@ import EffBandLabCore
     var error: String?
     var notice: String?
     var document: ExportDocument?
+    var pendingStems: StemRequest?
+    var stemFile: StemFile?
+    var savingStems = false
+    private(set) var renderingStems = false
     var showingSave = false
     var filename = ""
     var showOptions = false
@@ -81,13 +93,17 @@ import EffBandLabCore
     @ObservationIgnored private var preferredMicrophone: Microphone?
     var recording: Recording? {
         didSet {
-            if let oldValue { preferredMicrophone = oldValue.selectedMicrophone }
+            if let oldValue {
+                preferredMicrophone = oldValue.selectedMicrophone
+                tempo = oldValue.tempo
+            }
         }
     }
     private(set) var previousRecording: PreviousRecording?
 
     var locked: Bool {
-        loading != nil || exporting != nil || showingSave || recording != nil || sampler != nil || backups != nil
+        loading != nil || exporting != nil || showingSave || savingStems || recording != nil || sampler != nil ||
+            backups != nil || showTimeline || stemImport != nil
     }
     var ready: Bool { mix != nil && !updating && !locked }
     var analysis: Measurement? {
@@ -130,6 +146,10 @@ import EffBandLabCore
     }
 
     func load(_ url: URL?) {
+        if let url, url.pathExtension.lowercased() == "zip" {
+            presentStemImport([url])
+            return
+        }
         if let url, url.pathExtension.lowercased() == "eblproj" {
             presentBackups(opening: url)
             return
@@ -138,8 +158,10 @@ import EffBandLabCore
     }
 
     func load(_ source: TrackSource, replaceLayers: Bool = false) {
-        guard !locked, rack == nil, !showLayers else { return }
-        if arrangement.layers.count > 1 && !replaceLayers {
+        guard !locked, rack == nil, !showLayers, !showOptions else { return }
+        let edited = previousRecording != nil || arrangement.mixed || track?.sampleSeed != nil ||
+            ["Mic", "Keys", "Comp", "Timeline"].contains(track?.codec ?? "")
+        if edited && !replaceLayers {
             pendingReplacement = source
             return
         }
@@ -171,6 +193,7 @@ import EffBandLabCore
         pendingInserts = []
         editGroup = nil
         track = next
+        next.player.beats.set(tempo)
         if !format.fits(exportRate, source: next.rate, frames: next.audio.frames) ||
             exportRate == format.recommendedRate(source: next.rate, frames: next.audio.frames) {
             exportRate = 0
@@ -191,7 +214,7 @@ import EffBandLabCore
         stop()
         notice = nil
         recording = Recording(backing: track, position: position, looping: looping, device: device,
-                              preferredMicrophone: preferredMicrophone)
+                              preferredMicrophone: preferredMicrophone, tempo: tempo)
     }
 
     func presentSampler(output: any SamplerOutput = AudioOutput()) {
@@ -202,6 +225,79 @@ import EffBandLabCore
         var seed = arrangement.selected?.asset.seed ?? track.sampleSeed ?? SampleSeed(track)
         if let selected = arrangement.selected { seed.title = selected.title }
         sampler = Sampler(seed: seed, output: output)
+    }
+
+    func presentTimeline() {
+        guard !locked, let track else { return }
+        if playing { position = track.player.meters.position_seconds }
+        stop()
+        notice = nil
+        showTimeline = true
+    }
+
+    func presentStemImport(_ files: [URL] = []) {
+        guard !locked, !showLayers, !showOptions, !showImport, rack == nil else { return }
+        guard !arrangement.full else {
+            error = "The mix already has eight layers. Make room in Layers before importing more tracks."
+            return
+        }
+        if playing { position = track?.player.meters.position_seconds ?? 0 }
+        stop()
+        notice = nil
+        showImportedLayers = false
+        let session = StemImport(existing: arrangement)
+        stemImport = session
+        if !files.isEmpty { session.choose(files) }
+    }
+
+    /// Publish only a completely decoded, validated and measured project.
+    /// A failure in any selected member never replaces an earlier layer.
+    func commitStems(_ project: Arrangement, name: String?, in session: StemImport) async throws {
+        guard stemImport === session, arrangement == session.original else { throw CancellationError() }
+        let prior = track.map { snapshot($0, layer: true) }
+        let title = track?.title ?? name ?? project.layers.first?.title ?? "Stems"
+        let next = try await worker.timeline(project, name: title, keepName: name != nil)
+        let measured = try await prepare(next, reference: reference, request: next.player.request(), project: project)
+        try Task.checkCancellation()
+        guard stemImport === session, arrangement == session.original else { throw CancellationError() }
+        render?.cancel()
+        updating = false
+        previousRecording = prior
+        install(next, mix: measured, reference: reference, position: 0, original: original, project: project)
+        showImportedLayers = true
+        stemImport = nil
+    }
+
+    /// Build the new player and offline measurement before committing any
+    /// edit. A failed render, stale editor or dismissal leaves the mix intact.
+    func commitTimeline(_ audio: StereoPCM, title: String, replacing id: UInt64?, offset: Int) async throws {
+        guard showTimeline, let track else { throw CancellationError() }
+        guard audio.rate == track.rate, offset >= 0, offset <= StereoPCM.frameLimit - audio.frames else {
+            throw StudioError("This clip falls outside the project timeline. Move it earlier or shorten it.")
+        }
+        let prior = arrangement
+        let edited = try await worker.editedAudio(audio, title: title, codec: "Timeline")
+        var project = prior
+        var layer = StudioLayer(edited)
+        layer.offset = offset
+        if let id {
+            try project.edit(id) {
+                $0.asset = layer.asset
+                $0.title = title
+                $0.originalRegion = nil
+                $0.offset = offset
+            }
+        } else {
+            try project.append(layer)
+        }
+        let next = try await worker.timeline(project, name: track.title)
+        let result = try await prepare(next, reference: reference, request: next.player.request(), project: project)
+        try Task.checkCancellation()
+        guard showTimeline, prior == arrangement, track.player === self.track?.player else { throw CancellationError() }
+        render?.cancel()
+        updating = false
+        previousRecording = snapshot(track, layer: true)
+        install(next, mix: result, reference: reference, position: layer.start, project: project)
     }
 
     func applySample(_ session: Sampler, asLayer: Bool = false, atPlayhead: Bool = false) async throws {
@@ -259,14 +355,31 @@ import EffBandLabCore
         sampler = nil
     }
 
-    func applyRecording(_ session: Recording, take: Track) async throws {
+    func applyRecording(_ session: Recording, take: Track, keepAll: Bool = false) async throws {
         guard recording === session else { throw CancellationError() }
         let overdub = session.overdub && track != nil
         let ref = overdub ? reference : nil
         let start = overdub ? session.startTime : 0
         let next: Track
         var project = arrangement
-        if overdub, let track {
+        if keepAll && session.takes.count > 1 {
+            // Preserve every pass as an independent dry source. Only the
+            // chosen one is audible until the user unmutes the others.
+            var layers = overdub ? project.layers : []
+            var selected = -1
+            let rate = overdub ? session.rate : session.takes[0].track.rate
+            for pass in session.takes {
+                var layer = try await worker.layer(pass.track, rate: rate, offset: pass.offset, level: pass.levelDB)
+                if !overdub { layer.inserts = inserts }
+                layer.muted = pass.id != session.selectedTake
+                layer.title = pass.name
+                if !layer.muted { selected = layers.count }
+                layers.append(layer)
+            }
+            let gain = overdub ? project.inputGain ?? take.autoGain : session.takes[0].track.autoGain
+            project = try Arrangement(restoring: layers, selected: selected, dryGain: gain)
+            next = try await worker.timeline(project, name: overdub ? track?.title ?? take.title : take.title)
+        } else if overdub, let track {
             // Capture and retain only the microphone. Live backing and
             // master FX never become part of the new layer's PCM.
             let layer = try await worker.layer(take, rate: track.rate, offset: start - session.latency, level: session.levelDB)
@@ -437,7 +550,7 @@ import EffBandLabCore
         notice = nil
         let current = track.map {
             ProjectBackup(name: $0.title, arrangement: arrangement, controls: controls,
-                          reference: reference, bypassedMaster: bypassedMaster)
+                          reference: reference, bypassedMaster: bypassedMaster, tempo: tempo.settings)
         }
         let browser = BackupSession(current: current, files: files)
         backups = browser
@@ -465,6 +578,7 @@ import EffBandLabCore
         controls = project.controls
         restoringBackup = false
         bypassedMaster = project.bypassedMaster
+        tempo.use(project.tempo)
         install(next, mix: mix, reference: project.reference, project: project.arrangement)
         error = nil
         backups = nil
@@ -611,12 +725,53 @@ import EffBandLabCore
             schedule(immediate: true)
         }
         exporting = nil
+        renderingStems = false
     }
 
     func presentExportOptions() {
         guard ready else { return }
         pause()
+        pendingStems = nil
         showOptions = true
+    }
+
+    func exportStems(_ request: StemRequest) {
+        guard ready, let track else { return }
+        pause()
+        showOptions = false
+        let project = arrangement
+        exportRevision &+= 1
+        let revision = exportRevision
+        renderingStems = true
+        exporting = 0
+        operation = Task {
+            do {
+                let file = try await worker.stageStems(project, title: track.title, request: request) { [weak self] fraction in
+                    Task { @MainActor in
+                        if let self, self.exportRevision == revision, let old = self.exporting, fraction > old {
+                            self.exporting = fraction
+                        }
+                    }
+                }
+                try Task.checkCancellation()
+                guard revision == exportRevision else { return }
+                stemFile = file
+                savingStems = true
+                renderingStems = false
+                exporting = nil
+            } catch {
+                guard !Task.isCancelled, revision == exportRevision else { return }
+                renderingStems = false
+                exporting = nil
+                report(error)
+            }
+        }
+    }
+
+    func stemsSaved(_ result: Result<URL, Error>?) {
+        savingStems = false
+        stemFile = nil
+        if let result { saved(result) }
     }
 
     func export() {

@@ -1,0 +1,197 @@
+/* The timeline is an editor inside the studio, using the studio's type,
+   controls and dark palette. Its header and commit controls stay in reach. */
+#arrange {
+  --pad: 20px; --hit: 38px; --label: clamp(94px,14vw,158px);
+  width: min(1090px,100% - 32px); max-width: 100%; padding: 0;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow: hidden;
+}
+#arrange[open] { display: flex; flex-direction: column }
+#showArrange[data-draft] { box-shadow: inset 0 -2px 0 var(--mint) }
+#arrange :is(button,input,select) {
+  min-width: 0; margin: 0; height: var(--hit); border-radius: 8px;
+  font-size: 13px; letter-spacing: -.015em
+}
+#arrange button { padding: 0 13px; gap: 6px }
+#arrange :is(select,input) { font-variant-numeric: tabular-nums; padding: 0 8px; text-overflow: ellipsis }
+#arrange input[type=number] { appearance: textfield; font-family: var(--mono) }
+#arrange input[type=number]::-webkit-inner-spin-button { appearance: none; margin: 0 }
+#arrange label { min-width: 0; margin: 0; font-size: 12px; font-weight: 650; color: var(--muted) }
+#arrange label small { font-size: inherit; font-weight: 460 }
+#arrange label :is(input,select) { margin-top: 4px; color: var(--ink) }
+#arrange :is(.arrHeader,.arrHistory,.arrTransport,.arrZoom,.arrActions,.arrTools,.arrPunch,.arrFooter),
+#arrange :is(#arrangeTitle,#arrPair,#arrFinish,#arrConfirm) { display: flex; align-items: center; gap: 7px }
+.arrHeader, .arrFooter { padding: 12px var(--pad); flex-shrink: 0 }
+.arrHeader { border-bottom: 1px solid var(--line) }
+#arrangeTitle { font-size: 19px; font-weight: 700 }
+#arrangeTitle:focus { outline: none }
+#arrangeTitle svg { width: 22px; height: 22px; color: var(--mint) }
+#arrRate, #arrTempo { font: 500 12px/1.35 var(--mono); color: var(--muted); white-space: nowrap }
+#arrRate { margin-left: 8px }
+.arrHistory, .arrZoom { margin-left: auto }
+#arrange .arrHistory button, #arrange #arrStart, #arrange .arrZoom button {
+  width: var(--hit); padding: 0; flex-shrink: 0
+}
+#arrange #arrClose { margin-right: -6px }
+#arrRedo svg { transform: scaleX(-1) }
+.arrBody { min-height: 0; overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain; padding: 12px var(--pad) }
+.arrTransport { margin-bottom: 11px }
+#arrange #arrPlay { min-width: 86px; background: var(--mint); color: #092820 }
+#arrange #arrPlay:enabled:hover { background: #a0ead4 }
+#arrange #arrSnap[aria-pressed=true] { color: var(--mint); background: #1c3c33; box-shadow: inset 0 0 0 1px #83d8c145 }
+#arrClock { color: var(--ink); font: 650 15px/1.2 var(--mono); padding: 0 6px; white-space: nowrap }
+#arrTempo { margin-left: auto; margin-right: 3px }
+#arrange .arrZoom { gap: 4px }
+#arrange :is(#arrOut,#arrIn) { font-size: 19px; font-weight: 520 }
+.arrBoard {
+  position: relative; isolation: isolate; overflow: hidden; border: 1px solid #43444b;
+  border-radius: 11px; background: #111214; font-variant-numeric: tabular-nums;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none
+}
+.arrStrip { min-width: 0; display: grid; grid-template-columns: var(--label) minmax(0,1fr) }
+.arrStrip > span, #arrange .arrStrip > button {
+  display: block; width: 100%; height: 100%; background: #222327; border-right: 1px solid #43444b;
+  color: var(--ink); padding: 0 10px; font-size: 12px; font-weight: 630; text-align: left;
+  text-overflow: ellipsis; white-space: nowrap; overflow: hidden; border-radius: 0;
+}
+.arrStrip > span { display: flex; align-items: center }
+#arrange .arrStrip > button { color: var(--muted); box-shadow: inset 3px 0 var(--take); padding-left: 12px }
+#arrange .arrStrip > button[aria-pressed=true] { background: #2d3033; color: var(--take) }
+#arrange .arrStrip > button:enabled:hover { color: var(--take); background: #303136 }
+#arrange .arrStrip button:focus-visible { outline-offset: -3px }
+.arrScale { height: 28px; background: #1d1e22 }
+.arrScale > span, #arrRuler span { font: 500 11px/1.2 var(--mono); color: var(--muted) }
+#arrRuler { position: relative; cursor: crosshair; overflow: hidden }
+#arrRuler span { position: absolute; top: 7px; margin-left: 5px; white-space: nowrap }
+#arrLanes .arrStrip { border-top: 1px solid var(--line) }
+#arrRuler, #arrLanes, #arrange #arrLanes button { touch-action: pan-y }
+.arrLane { position: relative; height: 72px; overflow: hidden; cursor: crosshair }
+.arrStrip:has([data-take]) .arrLane { height: 50px; background: #15171b }
+#arrange .arrRegion {
+  position: absolute; top: 4px; bottom: 4px; height: auto; min-width: 4px; max-width: 100%;
+  display: block; padding: 0; border-radius: 6px; text-align: left; color: var(--take);
+  background: #243937; background: color-mix(in srgb,var(--take) 15%,#14161a);
+  box-shadow: inset 0 0 0 1px var(--take); cursor: grab; overflow: hidden;
+}
+#arrange button.arrRegion:active { cursor: grabbing; transform: none }
+#arrange button.arrRegion[aria-pressed=true] { box-shadow: inset 0 0 0 2px #f6f8f5 }
+#arrange button.arrRegion[aria-pressed=false] { opacity: .85 }
+#arrange button.arrRegion:enabled:hover { opacity: 1; background: color-mix(in srgb,var(--take) 25%,#14161a) }
+.arrRegion span {
+  position: absolute; left: 13px; top: 5px; max-width: calc(100% - 26px);
+  text-overflow: ellipsis; overflow: hidden; font-size: 11px; font-weight: 650
+}
+.arrRegion svg {
+  position: absolute; top: 22px; bottom: 4px; left: 0; width: 100%; height: calc(100% - 26px);
+  stroke-width: 1.2; stroke-linecap: butt; pointer-events: none
+}
+.arrEnvelope { stroke: #fffc; stroke-width: 1.6; vector-effect: non-scaling-stroke }
+.arrRegion [data-edge] {
+  position: absolute; top: 0; bottom: 0; width: 15px; cursor: ew-resize;
+  display: grid; place-items: center; background: #ffffff0e
+}
+.arrRegion [data-edge]::after { content: ''; width: 3px; height: 22px; background: #fff; border-radius: 2px }
+.arrRegion [data-edge=left] { left: 0 }
+.arrRegion [data-edge=right] { right: 0 }
+#arrange .arrSource { opacity: .72; border-radius: 4px; cursor: crosshair }
+#arrange .arrSource svg { top: 2px; height: calc(100% - 4px) }
+.arrSelection {
+  position: absolute; inset-block: 2px; min-width: 2px; border: 1px solid #ffae82;
+  border-inline-width: 2px; background: #ff794832; border-radius: 3px; pointer-events: none
+}
+.arrOverlay { position: absolute; inset: 0 0 0 var(--label); pointer-events: none; overflow: hidden }
+#arrLines i { position: absolute; top: 0; bottom: 0; width: 1px; background: #ffffff0e }
+#arrLines i.arrBar { background: #ffffff21 }
+#arrHead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--fire); box-shadow: 0 0 5px #111a }
+#arrHead::before {
+  content: ''; position: absolute; width: 10px; height: 12px; top: 0; left: -4px;
+  background: var(--fire); clip-path: polygon(0 0,100% 0,100% 60%,50% 100%,0 60%)
+}
+#arrange #arrScroll { height: 27px; background: transparent; padding: 0; border: 0 }
+.arrTools { margin-block: 12px; padding-bottom: 11px; border-bottom: 1px solid var(--line) }
+#arrange .segment button { height: calc(var(--hit) - 4px); min-width: 95px }
+#arrange .segment button[aria-pressed=true] { color: var(--mint) }
+#arrange .arrPosition { margin-left: auto; display: flex; align-items: center; gap: 7px }
+#arrange #arrCursor { width: 120px; margin: 0 }
+#arrange #arrUnits { width: 104px }
+#arrange #arrClip { flex: 1; color: var(--ink) }
+#arrange #arrDelete { color: #ff9c87 }
+#arrPair { margin-top: 8px }
+.arrFields, .arrRange { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 9px; margin-top: 13px }
+.arrRange { grid-template-columns: 2fr repeat(3,minmax(0,1fr)) }
+.arrPunch { margin-top: 10px }
+#arrange #arrUse { color: #102920; background: var(--mint) }
+#arrange #arrUse:enabled:hover { background: #96ecd4 }
+#arrStatus { margin-top: 11px; line-height: 1.45; min-height: 19px }
+#arrStatus.warning, #arrInfo.warning { color: #ffb196 }
+.arrFooter { border-top: 1px solid var(--line); justify-content: space-between; background: var(--panel) }
+#arrInfo { margin: 0; overflow-wrap: anywhere; max-height: 5.6em; overflow-y: auto }
+#arrFinish, #arrConfirm { flex-shrink: 0 }
+#arrAccept { background: #f68c75; color: #31100a }
+@media (max-width: 810px) {
+  #arrange { --pad: 13px; --label: 92px }
+  #arrange button { padding-inline: 10px }
+  .arrFields { grid-template-columns: repeat(3,minmax(0,1fr)) }
+}
+@media (max-width: 700px), (pointer: coarse) {
+  #arrange { --hit: 44px }
+  #arrange :is(select,input) { font-size: 16px }
+  #arrange .segment button { height: 44px }
+  .arrRegion [data-edge] { width: 20px }
+  #arrange #arrScroll { height: 36px }
+}
+@media (max-width: 700px) {
+  #arrange {
+    --label: 78px; --pad: 12px; width: 100%; max-height: 100vh;
+    max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    border-radius: 12px; margin: auto; border-inline: 0
+  }
+  .arrHeader, .arrFooter { padding-block: 8px }
+  #arrRate { display: none }
+  .arrBody { padding-top: 8px }
+  #arrange .arrTransport, #arrange .arrTools, #arrange .arrActions { flex-wrap: wrap; gap: 6px }
+  #arrange .arrTransport { display: grid; grid-template-columns: 44px 78px minmax(84px,1fr) auto }
+  #arrange .arrTransport #arrTempo { margin: 0; grid-column: 1 / 3; grid-row: 2 }
+  #arrange .arrZoom { grid-area: 2 / 3 / 3 / 5 }
+  #arrange #arrSnap { justify-self: end; grid-area: 1 / 4 }
+  #arrClock { padding: 0; font-size: 14px; justify-self: center }
+  #arrange #arrPlay { min-width: 71px }
+  #arrange .arrTools .segment { width: 100% }
+  #arrange .segment button { flex: 1 }
+  #arrange .arrPosition { flex: 1; margin: 0; font-size: 13px }
+  #arrange #arrCursor { width: 100%; flex: 1 }
+  #arrange #arrClip { flex: 1 0 100%; width: 100% }
+  #arrange .arrActions button { flex: 1; padding-inline: 5px; font-size: 12px }
+  #arrange #arrFade { flex-grow: 1.35 }
+  .arrFields, #arrTakes:not([hidden]) {
+    display: grid; gap: 7px; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: end
+  }
+  #arrange .arrRange, #arrange .arrPunch { display: contents }
+  .arrRange label:first-child { grid-column: span 2 }
+  #arrUse { grid-area: 1 / 3 }
+  #arrange .arrPunch button { padding-inline: 3px; white-space: normal; line-height: 1.15 }
+  .arrLane { height: 58px }
+  .arrStrip:has([data-take]) .arrLane { height: 44px }
+  #arrange .arrStrip > button, .arrStrip > span { font-size: 11px; padding-inline: 7px }
+  #arrange .arrFooter { flex-wrap: wrap; gap: 5px }
+  #arrange :is(#arrConfirm,#arrFinish) { flex: 1; justify-content: flex-end }
+  #arrange :is(#arrConfirm,#arrFinish) button { flex: 1 }
+  #arrInfo { flex-basis: 100%; font-size: 12px; line-height: 1.35 }
+  #arrStatus { font-size: 12px }
+}
+@media (max-width: 390px) {
+  #arrange { --pad: 8px; --label: 62px }
+  #arrange .arrHistory { gap: 3px }
+  #arrange .arrTransport { grid-template-columns: 44px 70px minmax(85px,1fr) auto }
+  #arrange #arrPlay { padding-inline: 5px }
+  #arrange :is(input,select) { padding-inline: 5px }
+  #arrange .arrActions button { font-size: 12px; letter-spacing: -.035em; padding-inline: 2px }
+  #arrange .arrActions #arrCopy { flex: 1.25 }
+}
+@media (max-height: 500px) {
+  #arrange { border-radius: 0; width: 100%; max-height: 100dvh }
+  #arrange[open] { display: block; overflow-y: auto }
+  #arrange .arrBody { overflow: visible }
+  #arrange .arrHeader { position: sticky; top: 0; z-index: 2; background: var(--panel) }
+}

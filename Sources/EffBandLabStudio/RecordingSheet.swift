@@ -47,6 +47,10 @@ struct RecordingSheet: View {
     let studio: Studio
     @Bindable var session: Recording
     @State private var confirmingDiscard = false
+    @State private var closing = false
+    @State private var selecting = false
+    @State private var comping = false
+    @State private var keepAll = false
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -56,18 +60,34 @@ struct RecordingSheet: View {
                 Text(title).font(.system(size: 21, weight: .semibold, design: .rounded))
                 Spacer(minLength: 4)
                 if session.phase == .ready || session.phase == .authorizing || session.phase == .finding {
-                    Button("Cancel") { close() }
+                    if session.phase == .ready { GuideButton(topic: .recording, iconOnly: true) }
+                    Button("Cancel") {
+                        if session.phase == .authorizing || session.phase == .finding { session.interrupt() }
+                        if session.takes.isEmpty { close() }
+                        else { closing = true }
+                    }
                         .buttonStyle(.plain).foregroundStyle(Ink.sub)
                         .frame(minHeight: 44).keyboardShortcut(.cancelAction)
                         .accessibilityIdentifier("record.cancel")
+                        .confirmationDialog("Discard all \(session.takes.count) takes?", isPresented: $closing, titleVisibility: .visible) {
+                            Button("Discard all takes", role: .destructive) { close() }
+                            Button("Keep reviewing", role: .cancel) {}
+                        } message: { Text("These takes have not been added to your project.") }
                 }
             }.padding(.horizontal, 20).frame(height: 66)
             Rule()
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     TakeDisplay(session: session)
+                    if (session.phase == .review || session.phase == .ready) && !session.takes.isEmpty {
+                        takeTray
+                    }
                     if session.phase == .ready {
                         microphonePicker
+                        TempoButton(tempo: $session.tempo, recording: true)
+                        if session.tempo.click || session.tempo.countInBars > 0 {
+                            message("Use headphones to keep the click out of the microphone. The count-in is skipped in the take.", icon: "headphones")
+                        }
                     } else if let active = session.activeMicrophone {
                         let channels = session.interfaceChannels > 2 ? " · Inputs 1 & 2" : ""
                         message(session.microphones.label(active) + channels, icon: "mic.fill", color: Ink.mint)
@@ -100,7 +120,7 @@ struct RecordingSheet: View {
                             message("This take is silent. Check the microphone and try again.",
                                     icon: "exclamationmark.triangle.fill", color: Ink.fire)
                         }
-                        message("Preview plays the mic alone. Use take applies your current mastering settings.",
+                        message("Preview plays the selected take alone. Your mastering settings apply when you use it in the studio.",
                                 icon: "slider.horizontal.3")
                     }
                 }
@@ -111,14 +131,17 @@ struct RecordingSheet: View {
             actions.padding(.horizontal, 20).padding(.vertical, 16)
         }
         #if os(macOS)
-        .frame(width: 480, height: session.backing == nil ? 526 : 686)
+        .frame(width: 494, height: session.backing == nil && session.takes.isEmpty ? 600 : 690)
         #else
         .presentationDetents([.large])
         #endif
         .foregroundStyle(Ink.text).tint(Ink.fire)
         .background(Ink.background.ignoresSafeArea())
         .preferredColorScheme(.dark)
-        .interactiveDismissDisabled(session.phase != .ready)
+        .interactiveDismissDisabled(session.phase != .ready || !session.takes.isEmpty)
+        .sheet(isPresented: $comping) { CompEditor(session: session) }
+        .onChange(of: session.overdub) { _, _ in if !canKeepAll { keepAll = false } }
+        .onChange(of: session.takes.count, initial: true) { _, count in keepAll = count > 1 && canKeepAll }
         .task {
             session.refreshInputs()
             while !Task.isCancelled {
@@ -141,16 +164,81 @@ struct RecordingSheet: View {
             }
         }
         #endif
-        .onDisappear { session.discard() }
+        .onDisappear {
+            // A nested full-screen editor can temporarily hide this sheet.
+            // Stop transport but retain its dry takes until explicit dismissal.
+            if studio.recording === session { session.interrupt() }
+            else { session.discard() }
+        }
     }
 
     private var title: String {
         switch session.phase {
         case .ready, .finding, .authorizing: "Record audio"
-        case .recording: "Recording"
+        case .recording: session.countRemaining > 0 ? "Count-in" : "Recording"
         case .finishing: "Preparing take"
-        case .review, .applying: "Review take"
+        case .review, .applying: "Review " + (session.selection?.name.lowercased() ?? "take")
         }
+    }
+
+    private var canKeepAll: Bool {
+        session.takes.count + (session.overdub ? studio.arrangement.layers.count : 0) <= Arrangement.limit
+    }
+
+    private var takeTray: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Takes · \(session.takes.count)").font(.headline)
+                Spacer()
+                if session.phase == .review {
+                    Button { session.another() } label: {
+                        Label("Another take", systemImage: "plus")
+                    }.buttonStyle(ActionButton(compact: true))
+                        .disabled(!session.canRecord).accessibilityIdentifier("record.another")
+                }
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 107))], spacing: 8) {
+                ForEach(Array(session.takes.enumerated()), id: \.element.id) { index, item in
+                    let selected = item.id == session.selectedTake && session.phase == .review
+                    Button { session.select(item.id) } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                Text(item.name).font(.subheadline.bold())
+                            }.foregroundStyle(selected ? Ink.mint : Ink.text)
+                            Text(Display.time(item.track.duration, fraction: true)).readout(11).foregroundStyle(Ink.sub)
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                            .background(selected ? Ink.mint.opacity(0.13) : Ink.well, in: RoundedRectangle(cornerRadius: 9))
+                            .contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+                        .accessibilityIdentifier("record.take.\(index)")
+                }
+            }
+            if session.phase == .review && session.takes.count > 1 {
+                Button {
+                    session.prepareComp()
+                    comping = true
+                } label: {
+                    Label("Comp takes", systemImage: "scissors").frame(maxWidth: .infinity)
+                }.buttonStyle(ActionButton(compact: true)).disabled(!session.canComp)
+                    .accessibilityIdentifier("record.comp")
+                if canKeepAll {
+                    Toggle("Keep all takes as layers", isOn: $keepAll)
+                        .toggleStyle(.switch).font(.subheadline.bold()).accessibilityIdentifier("record.keepAll")
+                }
+                Text(!canKeepAll ? "All takes would exceed eight layers. Use a single take, remove unwanted passes or switch to New track." :
+                    keepAll ? "The other takes stay muted in Layers. Existing solo settings still apply." :
+                    "Only the selected take will be kept. Unused takes will be discarded after confirmation.")
+                    .font(.caption).foregroundStyle(Ink.sub)
+            } else if session.phase == .ready {
+                Text("Select a take above to return to review. Earlier takes are safe while you record another pass.")
+                    .font(.caption).foregroundStyle(Ink.sub)
+            }
+            if !session.canRecord {
+                Text("Take limit reached. Remove a take or use the selected audio to continue.")
+                    .font(.caption).foregroundStyle(Ink.fire)
+            }
+        }.padding(13).panel()
     }
 
     private func message(_ text: String, icon: String, color: Color = Ink.sub) -> some View {
@@ -222,6 +310,7 @@ struct RecordingSheet: View {
             }.pickerStyle(.segmented).labelsHidden()
             Text(session.overdub ? (studio.arrangement.full
                                       ? "This mix already has eight layers. Remove one before overdubbing."
+                                      : studio.arrangement.hasSolo ? "Solo is active. Turn it off in Layers to hear the new take."
                                       : "Add the microphone take as a separate layer with its own level and effects.")
                  : "Replace all audio layers and clear the reference. You can undo this take.")
                 .font(.system(size: 13)).foregroundStyle(Ink.sub)
@@ -234,7 +323,7 @@ struct RecordingSheet: View {
                 }
             }
             if session.playhead > 0 && (session.overdub || session.playAlong) {
-                if session.phase == .ready || !session.playAlong {
+                if session.phase == .ready || session.canReposition {
                     Picker("Start at", selection: $session.fromPlayhead) {
                         Text("Beginning").tag(false)
                         Text("Playhead \(Display.time(session.playhead, fraction: true))").tag(true)
@@ -255,7 +344,7 @@ struct RecordingSheet: View {
             Button { session.start() } label: {
                 Label("Start recording", systemImage: "record.circle").frame(maxWidth: .infinity)
             }.buttonStyle(RecordStyle()).accessibilityIdentifier("record.start")
-                .disabled(session.selectionMissing)
+                .disabled(session.selectionMissing || !session.canRecord)
         case .recording:
             Button { session.stop() } label: {
                 Label("Stop recording", systemImage: "stop.fill").frame(maxWidth: .infinity)
@@ -267,9 +356,12 @@ struct RecordingSheet: View {
                     .foregroundStyle(Ink.recording).frame(minHeight: 44)
                     .accessibilityIdentifier("record.discard")
                     .confirmationDialog("Discard this take?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
-                        Button("Discard take", role: .destructive) { close() }
+                        Button("Discard take", role: .destructive) {
+                            if session.takes.count == 1 { close() }
+                            else { session.removeSelected() }
+                        }
                         Button("Cancel", role: .cancel) {}
-                    } message: { Text("The current track will stay unchanged.") }
+                    } message: { Text("Only the selected take will be removed. Your current track stays unchanged.") }
                 Spacer(minLength: 0)
                 Button { session.playPreview() } label: {
                     HStack(spacing: 5) {
@@ -278,10 +370,17 @@ struct RecordingSheet: View {
                     }
                 }.buttonStyle(ActionButton(compact: true)).fixedSize(horizontal: true, vertical: false)
                     .accessibilityIdentifier("record.preview")
-                Button("Use take") { session.use(in: studio) }
+                Button(keepAll && canKeepAll && session.takes.count > 1 ? "Keep all" : "Use take") {
+                    if session.takes.count > 1 && (!keepAll || !canKeepAll) { selecting = true }
+                    else { session.use(in: studio, keepAll: keepAll && canKeepAll) }
+                }
                     .buttonStyle(ActionButton(primary: true, compact: true)).fixedSize(horizontal: true, vertical: false)
                     .disabled(session.overdub && studio.arrangement.full)
                     .accessibilityIdentifier("record.use")
+                    .confirmationDialog("Keep only \(session.selection?.name ?? "this take")?", isPresented: $selecting, titleVisibility: .visible) {
+                        Button("Use selected take", role: .destructive) { session.use(in: studio) }
+                        Button("Cancel", role: .cancel) {}
+                    } message: { Text("The other \(session.takes.count - 1) passes will be discarded. They cannot be recovered from a backup.") }
             }
         case .finding, .authorizing, .finishing, .applying:
             HStack(spacing: 10) {
@@ -315,11 +414,12 @@ private struct TakeDisplay: View {
             HStack {
                 HStack(spacing: 6) {
                     Circle().fill(live ? Ink.recording : Ink.sub).frame(width: 8, height: 8)
-                    Text(live ? "LIVE" : (session.take == nil ? "MIC OFF" : "TAKE"))
+                    Text(session.countRemaining > 0 ? "COUNT-IN" : live ? "LIVE" : (session.take == nil ? "MIC OFF" : "TAKE"))
                         .font(.system(size: 11, weight: .bold)).tracking(1.1)
                 }.foregroundStyle(live ? Ink.recording : Ink.sub)
                 Spacer()
-                Text(stamp).readout(27).minimumScaleFactor(0.7).lineLimit(1)
+                Text(session.countRemaining > 0 ? "\(session.countRemaining)" : stamp)
+                    .readout(27).minimumScaleFactor(0.7).lineLimit(1)
             }
             let measurement = session.take?.source
             let history = session.history

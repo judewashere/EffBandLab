@@ -2,9 +2,16 @@
 
 A project backup lets you return to individual layers and change the mix. A WAV, MP3, M4A or FLAC export gives you a finished stereo file. Save both when you need a master for listening and a session for further editing.
 
+## Moving to effbandlab.lol
+
+1. Open the app where you saved your project. For a browser tab, use the [original address](https://effbandlab.nuttypitch64.chatgpt.site/) in that same browser. For a Home Screen installation, use the original icon.
+2. Restore each project and choose **Backups → Download backup**. Export personal presets separately from **My presets**.
+3. Open [effbandlab.lol](https://effbandlab.lol/) in Safari. If you prefer the installed app, add it to the Home Screen first and open the new icon.
+4. Choose **Backups → Open backup**, check the name and layers, and confirm. Use **Save here** or enable autosave at the new address. Verify the audio before removing any old installation.
+
 ## Save and recover
 
-Finish an overdub or keyboard take and **add it to the mix**. Apply any sampler edits you want to keep. Open **Backups** in the top bar. On a small phone look for the mint history icon in the web studio or the archive box in the native app.
+Finish each recording, comp or keyboard take and **add it to the mix**. Apply sampler and timeline edits. Keep alternate takes as muted layers if you may need them later. Open **Backups** in the top bar. On a small phone look for the mint history icon in the web studio or the archive box in the native app.
 
 | Action | Web, including the installed PWA | Mac, iPhone and iPad apps |
 | --- | --- | --- |
@@ -35,11 +42,17 @@ Each web project has room for its two newest local saves. Fader edits reuse the 
 
 Safari, a Home Screen installation, another browser and the standalone HTML file can have separate storage. Private browsing, storage pressure, clearing site data or uninstalling an app can remove local saves. The service worker caches the app and the included demo. It never stores your project in its offline asset cache. Keep an independent downloaded copy on another device or in storage you control. A file placed in iCloud Drive or a similar folder follows the sync settings for that folder.
 
+## Bringing in tracks from another studio
+
+Use [Import BandLab tracks](../README.md#bring-in-a-bandlab-project) for a ZIP of audio tracks or several individual files. Choose the stems you need, check the mix and save a new `.eblproj`. An audio ZIP carries the sound and timing already rendered into its files. Save an EffBandLab backup too if you need your editable mixer controls.
+
+[Export stems](../README.md#export-stems) for a set of equal-length WAVs. Selecting **All** also exports private muted takes. When a ZIP has both dry and processed versions of each layer, select one version per part to avoid playing it twice. A large ZIP may fit a desktop but exceed a phone’s available memory. Try smaller batches and check the file list before you remove any originals.
+
 ## What moves with you
 
-- A backup contains the project title, rate, selected layer, dry source audio for all layers, layer names, offsets, trims, mute, solo, levels and pan. It includes both insert chains and their bypass flags, master settings, the dry gain used for auto gain, and any loaded reference audio. A sample or keyboard take added to the mix travels as audio.
+- A backup contains the project title, rate, selected layer, dry source audio for all layers, layer names, offsets, trims, mute, solo, levels and pan. It includes both insert chains and their bypass flags, master settings, the dry gain used for auto gain, and any loaded reference audio. Tempo, beats per bar, grid subdivision, snap and count-in travel with the project. A sample, keyboard take, comp or timeline edit added to the mix travels as audio. Alternate passes must be kept as layers to travel with it.
 - A trim hides material in the arrangement. It still travels in the source audio. A committed crop or replacement changes the layer’s source. Keep a separate copy before replacing a layer if you may need the earlier edit.
-- The file contains no microphone IDs, permission grants, device routes, account data, preset library, history, clipboard, playhead, currently held keys, unfinished recording or unapplied sampler changes. Save any reusable presets separately. Give projects and layers names you would be comfortable sharing.
+- The file contains no microphone IDs, permission grants, device routes, account data, preset library, history, clipboard, playhead, currently held keys, unfinished recording, individual timeline cuts, comp drafts or unapplied sampler changes. The click switch, monitoring volume and waveform grid visibility stay local. Save any reusable presets separately. Give projects and layers names you would be comfortable sharing.
 - Files are unencrypted. Share a stereo export if the recipient should hear only the final mix. Keep personal project files out of public repositories and bug reports.
 - A short or silent mix can keep its reference with matching paused. Matching can resume when both recordings have enough measurable audio. Native apps convert mixed-rate material for playback and retain the portable sources for re-saving. Projects must fit the destination device’s memory and duration limits.
 
@@ -60,7 +73,15 @@ The [.eblproj web reader and writer](../Web/engine/project.js) and [Apple implem
 | 12–15 | Unsigned standard CRC-32 of the UTF-8 manifest bytes |
 | 16 onward | Manifest, then unpadded source planes in the order declared by `sources` |
 
-The manifest has `format: "effbandlab.project"` and `version: 1`. Its top-level fields are `name`, `rate`, `active`, `dryGain`, `controls`, `fxBypass`, `layers`, `sources` and optional `reference`, in addition to the format and version. `controls` follows the preset schema. Source descriptors give `frames`, `sampleRate`, `channels` and `crc32`. Each source is finite little-endian float32 PCM, left channel first and right channel second for stereo. CRC-32 covers both planes together for stereo. Checksums detect unintended changes. They provide no proof of authorship.
+The manifest has `format: "effbandlab.project"` and a numeric `version`. The common top-level fields are `name`, `rate`, `active`, `dryGain`, `controls`, `fxBypass`, `layers`, `sources` and optional `reference`, in addition to the format and version. `controls` follows the preset schema. Source descriptors give `frames`, `sampleRate`, `channels` and `crc32`. Each source is finite little-endian float32 PCM, left channel first and right channel second for stereo. CRC-32 covers both planes together for stereo. Checksums detect unintended changes. They provide no proof of authorship.
+
+Version 1 uses a default 120 BPM grid with four beats per bar, whole-beat snapping and no count-in. Version 2 adds a required top-level `tempo` object. Both use the same `EBLPROJ1` header. Here is an example from the web and Apple interchange tests.
+
+```json
+{"bpm":137,"beats":7,"division":4,"snap":false,"countIn":2}
+```
+
+Use an integer `bpm` from 30 through 300, integer `beats` from 1 through 12, `division` of 1, 2 or 4 steps per beat, Boolean `snap` and `countIn` of 0, 1, 2 or 4 bars. The writers choose version 1 when all settings are at their defaults. Older readers can reject version 2. Upgrade the receiving app or save a separate copy after resetting the grid to its defaults.
 
 Layers reference zero-based source indices. Offsets are integer project frames. Trims count frames removed from each end at the source rate. Each layer carries its own `fx` array and `fxBypass` flag, independently of the master. The web reader rejects unsupported versions, duplicate or unexpected JSON members, invalid controls, out-of-range geometry, mismatched checksums, unreferenced data and incorrect lengths. See [file tests](../Web/tests/project.mjs) and [recovery tests](../Web/tests/recovery.mjs).
 

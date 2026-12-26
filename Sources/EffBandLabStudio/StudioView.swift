@@ -24,7 +24,14 @@ public struct StudioView: View {
                     surface.fixedSize(horizontal: false, vertical: true)
                     ScrollView { surface }.scrollBounceBehavior(.basedOnSize)
                 }.frame(maxHeight: .infinity, alignment: .top)
-
+                Rule()
+                HStack(spacing: 18) {
+                    if !compact, studio.track != nil {
+                        SessionTools(studio: studio).frame(maxWidth: 408)
+                        Rectangle().fill(Ink.line).frame(width: 1, height: 20)
+                    }
+                    StudioSupport()
+                }.padding(.horizontal, margin).padding(.vertical, compact ? 0 : 2)
             }
             .disabled(studio.locked)
         }
@@ -42,29 +49,37 @@ public struct StudioView: View {
             }
         }
         .dropDestination(for: URL.self) { items, _ in
-            guard !studio.locked, items.count == 1, let file = items.first, file.isFileURL else { return false }
-            studio.load(file)
+            guard !studio.locked, let file = items.first, items.allSatisfy(\.isFileURL) else { return false }
+            if items.count > 1 { studio.presentStemImport(items) }
+            else { studio.load(file) }
             return true
         } isTargeted: { targeted = $0 }
         .onOpenURL { if $0.isFileURL { studio.load($0) } }
         .fileImporter(isPresented: $bindings.showImport, allowedContentTypes: [.audio] + ExportDocument.readableContentTypes) {
             studio.picked($0)
         }
-        .confirmationDialog("Replace all layers?", isPresented: Binding(
+        .confirmationDialog(studio.arrangement.layers.count > 1 ? "Replace all layers?" : "Replace this track?", isPresented: Binding(
             get: { studio.pendingReplacement != nil }, set: { if !$0 { studio.pendingReplacement = nil } }),
             titleVisibility: .visible, presenting: studio.pendingReplacement) { source in
-            Button("Replace mix", role: .destructive) { studio.load(source, replaceLayers: true) }
+            Button("Replace audio", role: .destructive) { studio.load(source, replaceLayers: true) }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("Opening another track clears this arrangement. To keep it, add audio in Layers.")
+            Text("Opening another track clears this arrangement and its undo. To keep your work, save a backup or use Add audio in Layers.")
         }
         .fileExporter(isPresented: $bindings.showingSave, document: studio.document,
                       contentTypes: [studio.document?.file.format.type ?? .wav],
                       defaultFilename: studio.filename) { result in
             studio.saved(result)
         } onCancellation: { studio.document = nil }
+        .fileExporter(isPresented: $bindings.savingStems, item: studio.stemFile, contentTypes: [.zip],
+                      defaultFilename: studio.stemFile?.name) { result in
+            studio.stemsSaved(result)
+        } onCancellation: { studio.stemsSaved(nil) }
         .sheet(isPresented: $bindings.showOptions, onDismiss: {
-            if studio.exportAfterDismiss {
+            if let request = studio.pendingStems {
+                studio.pendingStems = nil
+                studio.exportStems(request)
+            } else if studio.exportAfterDismiss {
                 studio.exportAfterDismiss = false
                 studio.export()
             }
@@ -78,6 +93,15 @@ public struct StudioView: View {
         .sheet(item: $bindings.sampler) { session in
             SamplerSheet(studio: studio, session: session)
         }
+        .sheet(isPresented: $bindings.showTimeline) { TimelineEditor(studio: studio) }
+        .sheet(item: $bindings.stemImport, onDismiss: {
+            if studio.showImportedLayers {
+                studio.showImportedLayers = false
+                studio.showLayers = true
+            }
+        }) { session in
+            StemImportSheet(studio: studio, session: session)
+        }
         .sheet(item: $bindings.backups) { session in
             BackupSheet(studio: studio, session: session)
         }
@@ -87,6 +111,8 @@ public struct StudioView: View {
             switch next {
             case .sampler: studio.presentSampler()
             case .recorder: studio.presentRecording()
+            case .timeline: studio.presentTimeline()
+            case let .importTracks(files): studio.presentStemImport(files)
             case nil: break
             }
         }) { LayerSheet(studio: studio) }
@@ -120,7 +146,10 @@ struct Workspace: View {
             VStack(spacing: 12) {
                 TrackDeck(studio: studio, compact: true)
                     .frame(height: studio.track == nil ? 240 : 318)
-                if studio.track != nil { LiveTools(studio: studio, compact: true) }
+                if studio.track != nil {
+                    LiveTools(studio: studio, compact: true)
+                    SessionTools(studio: studio, compact: true)
+                }
                 AnalysisStrip(studio: studio, compact: true)
                 ProfileBank(studio: studio, compact: true)
                 TonePanel(studio: studio, compact: true)
@@ -128,7 +157,9 @@ struct Workspace: View {
             }
             .frame(maxWidth: 610).padding(margin).frame(maxWidth: .infinity)
         } else {
-            let height = max(665, size.height - 67 - 2 * margin)
+            let available = size.height - 117
+            let inset = min(margin, max(9, floor((available - 642) / 2)))
+            let height = max(642, available - 2 * inset)
             HStack(alignment: .top, spacing: 18) {
                 ProfileBank(studio: studio)
                     .frame(width: min(282, max(210, size.width * 0.227)), height: height)
@@ -139,7 +170,8 @@ struct Workspace: View {
                     ReferenceStrip(studio: studio)
                 }
                 .frame(height: height)
-            }.padding(margin).frame(maxWidth: 1570).frame(maxWidth: .infinity)
+            }.padding(.horizontal, margin).padding(.vertical, inset)
+                .frame(maxWidth: 1570).frame(maxWidth: .infinity)
         }
     }
 }
@@ -191,10 +223,10 @@ private struct StudioHeader: View {
                 if compact || (narrow && studio.track != nil) {
                     Image(systemName: "square.and.arrow.up").font(.system(size: 16, weight: .semibold)).frame(width: 24)
                 }
-                else { Label("Export master", systemImage: "square.and.arrow.up") }
+                else { Label("Export", systemImage: "square.and.arrow.up") }
             }
             .buttonStyle(ActionButton(primary: true, compact: narrow))
-            .keyboardShortcut("e").tooltip("Export master").disabled(!studio.ready)
+            .keyboardShortcut("e").tooltip("Export master or stems").accessibilityIdentifier("Export master").disabled(!studio.ready)
         }
     }
 }
@@ -205,7 +237,8 @@ private struct LoadingOverlay: View {
         ZStack {
             Color.black.opacity(0.56).ignoresSafeArea()
             VStack(spacing: 20) {
-                Text(studio.loading ?? "Rendering master").font(.headline).foregroundStyle(Ink.text)
+                Text(studio.loading ?? (studio.renderingStems ? "Preparing stems" : "Rendering master"))
+                    .font(.headline).foregroundStyle(Ink.text)
                 if let progress = studio.exporting {
                     ProgressView(value: progress).tint(Ink.fire)
                 } else { ProgressView().controlSize(.small) }
@@ -218,6 +251,14 @@ private struct LoadingOverlay: View {
 struct ExportSheet: View {
     @Bindable var studio: Studio
     @State private var showingLicenses = false
+    @State private var stemMode = false
+    @State private var request: StemRequest
+
+    init(studio: Studio, stems: Bool = false) {
+        self.studio = studio
+        _stemMode = State(initialValue: stems)
+        _request = State(initialValue: StemRequest(studio.arrangement))
+    }
     @Environment(\.dynamicTypeSize) private var typeSize
     private var sourceRate: Double { studio.track?.rate ?? 48_000 }
     private var sourceFrames: Int { studio.track?.audio.frames ?? 0 }
@@ -247,7 +288,7 @@ struct ExportSheet: View {
         }
         let name = "\(studio.controls.selection.name) at \(Display.percent(studio.controls.intensity)) intensity"
         let label = ".\(studio.format.ext) · \(Display.rate(chosenRate)) · Stereo"
-        return "\(label) · \(name)\nOriginal and Match level affect playback only." +
+        return "\(label) · \(name)\n\(studio.comparison) and Match level affect playback only." +
             (studio.format.isLossy ? " Lossy encoding can raise peaks." : "")
     }
     var body: some View {
@@ -322,7 +363,7 @@ struct ExportSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Export master").font(.title2.bold())
+                    Text(stemMode ? "Export stems" : "Export master").font(.title2.bold())
                     Text(studio.track?.title ?? "").font(.subheadline)
                         .lineLimit(1).truncationMode(.middle).foregroundStyle(Ink.sub)
                 }
@@ -331,7 +372,32 @@ struct ExportSheet: View {
                     Image(systemName: "info.circle").font(.title3).frame(width: 44, height: 44)
                 }.buttonStyle(.plain).tooltip("Credits and licenses")
             }
+            Picker("Export type", selection: $stemMode) {
+                Text("Master").tag(false)
+                Text("Stems").tag(true)
+            }.pickerStyle(.segmented).labelsHidden().accessibilityIdentifier("export.mode")
+            if stemMode {
+                StemOptions(project: studio.arrangement, request: $request)
+            } else {
+                masterOptions
+            }
+            HStack {
+                Button("Cancel") { studio.showOptions = false }.buttonStyle(ActionButton()).keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("export.cancel")
+                Spacer()
+                Button(stemMode ? "Save ZIP…" : "Save as…") {
+                    if stemMode { studio.pendingStems = request }
+                    else { studio.exportAfterDismiss = true }
+                    studio.showOptions = false
+                }.buttonStyle(ActionButton(primary: true)).keyboardShortcut(.defaultAction)
+                    .disabled(stemMode ? request.selected.isEmpty : !rateFits).accessibilityIdentifier("export.save")
+            }
             Rule()
+            StudioSupport(topic: .export)
+        }.padding(22)
+    }
+
+    @ViewBuilder private var masterOptions: some View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text("Format").font(.subheadline.bold())
@@ -351,19 +417,10 @@ struct ExportSheet: View {
             rates
             Text(explanation)
                 .font(.callout).foregroundStyle(Ink.sub).fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Button("Cancel") { studio.showOptions = false }.buttonStyle(ActionButton()).keyboardShortcut(.cancelAction)
-                Spacer()
-                Button("Save as…") {
-                    studio.exportAfterDismiss = true
-                    studio.showOptions = false
-                }.buttonStyle(ActionButton(primary: true)).keyboardShortcut(.defaultAction).disabled(!rateFits)
-            }
-        }.padding(22)
     }
 }
 
-private struct CodecLicenses: View {
+struct CodecLicenses: View {
     @Environment(\.dismiss) private var dismiss
     @State private var notices = ""
     var body: some View {
@@ -372,7 +429,7 @@ private struct CodecLicenses: View {
                 Text("Credits and licenses").font(.headline)
                 Spacer()
                 Button("Done") { dismiss() }.buttonStyle(ActionButton(compact: true))
-                    .keyboardShortcut(.cancelAction)
+                    .keyboardShortcut(.cancelAction).accessibilityIdentifier("source.done")
             }
             Rule()
             ScrollView {
@@ -384,6 +441,7 @@ private struct CodecLicenses: View {
         #if os(macOS)
         .frame(width: 600, height: 480)
         #endif
+        .lineLimit(nil).minimumScaleFactor(1)
         .foregroundStyle(Ink.text).tint(Ink.fire).preferredColorScheme(.dark)
         .task {
             guard let url = CompressedWriter.resources.url(forResource: "ThirdPartyNotices",

@@ -13,7 +13,7 @@ xcodebuild -project EffBandLab.xcodeproj -scheme 'EffBandLab Mac' -configuration
   -jobs "${EBL_JOBS:-2}" -quiet CODE_SIGNING_ALLOWED=NO "$@" build
 app="$stage/EffBandLab.app"
 ditto "$derived/Build/Products/Release/EffBandLab.app" "$app"
-for resource in EffBandLabCodecs.js OfflineBridge.js ThirdPartyNotices.txt BandLabImport.js; do
+for resource in EffBandLabCodecs.js OfflineBridge.js ThirdPartyNotices.txt BandLabImport.js GitHub_Invertocat_White.png; do
   cmp "Sources/EffBandLabStudio/Resources/Codecs/$resource" "$app/Contents/Resources/Codecs/$resource"
 done
 cmp Web/demo/dream.flac "$app/Contents/Resources/demo/dream.flac"

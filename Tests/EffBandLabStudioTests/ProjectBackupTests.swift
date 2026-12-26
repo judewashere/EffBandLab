@@ -102,10 +102,20 @@ final class ProjectBackupTests: XCTestCase {
         XCTAssertThrowsError(try ProjectArchive.write(fixture("Another"), to: apple))
         XCTAssertEqual(try Data(contentsOf: apple), original)
         try check(ProjectArchive.read(apple), web: false)
+        let settings = TempoGrid.Settings(bpm: 137, beats: 7, division: 4, snap: false, countIn: 2)
+        var tempo = try fixture()
+        tempo.tempo = settings
+        let withTempo = base.appendingPathComponent("apple-tempo.eblproj")
+        try ProjectArchive.write(tempo, to: withTempo)
+        let decoded = try ProjectArchive.read(withTempo)
+        try check(decoded, web: false)
+        XCTAssertEqual(decoded.tempo, settings)
+        XCTAssertEqual(try ProjectArchive.read(apple).tempo, TempoGrid().settings)
         guard let folder = ProcessInfo.processInfo.environment["EBL_PORTABLE_FIXTURES"] else { return }
         let output = URL(fileURLWithPath: folder, isDirectory: true)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
         try original.write(to: output.appendingPathComponent("apple.eblproj"), options: .atomic)
+        try Data(contentsOf: withTempo).write(to: output.appendingPathComponent("apple-tempo.eblproj"), options: .atomic)
         let webURL = output.appendingPathComponent("web.eblproj")
         let web = try ProjectArchive.read(webURL)
         try check(web, web: true)
@@ -113,6 +123,36 @@ final class ProjectBackupTests: XCTestCase {
         try ProjectArchive.write(web, to: resaved)
         try check(ProjectArchive.read(resaved), web: true)
         try compare(webURL, resaved)
+        let webTempo = output.appendingPathComponent("web-tempo.eblproj")
+        if FileManager.default.fileExists(atPath: webTempo.path) {
+            let other = try ProjectArchive.read(webTempo)
+            XCTAssertEqual(other.tempo, settings)
+            try check(other, web: true)
+            let restored = base.appendingPathComponent("resaved-tempo.eblproj")
+            try ProjectArchive.write(other, to: restored)
+            try compare(webTempo, restored)
+        }
+    }
+
+    func testInvalidTempoRejectedEvenWithValidChecksum() async throws {
+        var project = try fixture()
+        project.tempo = .init(bpm: 137, beats: 7, division: 4, snap: false, countIn: 2)
+        let url = try temporary().appendingPathComponent("tempo.eblproj")
+        try ProjectArchive.write(project, to: url)
+        let (table, audio) = parts(try Data(contentsOf: url))
+        let text = String(decoding: table, as: UTF8.self)
+        for (from, to) in [
+            (#""version":2"#, #""version":1"#), (#""version":2"#, #""version":3"#),
+            (#""bpm":137"#, #""bpm":29"#), (#""bpm":137"#, #""bpm":300.1"#),
+            (#""beats":7"#, #""beats":13"#), (#""beats":7"#, #""beats":0"#),
+            (#""division":4"#, #""division":3"#), (#""snap":false"#, #""snap":0"#),
+            (#""countIn":2"#, #""countIn":3"#), (#""countIn":2"#, #""countIn":2,"countIn":1"#),
+        ] {
+            let mutated = text.replacingOccurrences(of: from, with: to)
+            XCTAssertNotEqual(text, mutated)
+            try pack(Data(mutated.utf8), audio).write(to: url)
+            XCTAssertThrowsError(try ProjectArchive.read(url))
+        }
     }
 
     func testRejectsCorruptionDuplicatesInvalidTypesAndUnsafeLengths() async throws {

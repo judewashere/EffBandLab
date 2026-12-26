@@ -255,7 +255,9 @@ void Player::setSource(std::shared_ptr<const Audio> data) {
     meter_.prepare(next->data->sampleRate);
     playingId_ = fadeId_ = 0;
     fadeLength_ = std::max(1, static_cast<int>(next->data->sampleRate * 0.01));
-    fadeLeft_ = 0;
+    settleLength_ = std::max(1, fadeLength_ / 10);
+    settleLeft_ = fadeLeft_ = 0;
+    lastL_ = lastR_ = 0;
     releasePos_ = -1;
     peakHoldL_ = peakHoldR_ = 0;
     peakL_.store(0);
@@ -343,15 +345,16 @@ void Player::reclaim() {
                takes_.end());
 }
 
-void Player::render(float *left, float *right, int frames) {
-  if (!left || !right || frames <= 0) return;
+int64_t Player::render(float *left, float *right, int frames, int32_t *advanced) {
+  if (advanced) *advanced = 0;
+  if (!left || !right || frames <= 0) return 0;
   epoch_.fetch_add(1);
   const Audio *a = audio_.load();
   if (!a) {
     std::fill_n(left, frames, 0.f);
     std::fill_n(right, frames, 0.f);
     epoch_.fetch_add(1);
-    return;
+    return 0;
   }
   Take *cur = current_.load(), *prev = previous_.load();
   LiveSlot *live = live_.load(), *retiring = oldLive_.load();
@@ -366,12 +369,13 @@ void Player::render(float *left, float *right, int frames) {
     run_ = peakHoldL_ = peakHoldR_ = 0;
     releasePos_ = -1;
     meter_.clear();
-    fadeLeft_ = 0;
+    settleLeft_ = fadeLeft_ = 0;
     playingId_ = fadeId_ = 0;
   }
   const int64_t pausedAt = pos;
   if (!running && releasePos_ >= 0) pos = releasePos_;
   const bool loop = loop_.load();
+  const int64_t start = loop && pausedAt == total ? 0 : pausedAt;
   const bool canRetire = retiring && (retiring->id == playingId_ ||
                          (fadeLeft_ > 0 && retiring->id == fadeId_));
   if (running && live && pos < total && !canRetire && !live->readyAt(*a, pos, loop, frames)) {
@@ -381,7 +385,7 @@ void Player::render(float *left, float *right, int frames) {
     std::fill_n(right, frames, 0.f);
     run_ = peakHoldL_ = peakHoldR_ = 0;
     playingId_ = fadeId_ = 0;
-    fadeLeft_ = 0;
+    settleLeft_ = fadeLeft_ = 0;
     meter_.clear();
     peakL_.store(0);
     peakR_.store(0);
@@ -389,7 +393,7 @@ void Player::render(float *left, float *right, int frames) {
     short_.store(-120);
     position_.store(pos);
     epoch_.fetch_add(1);
-    return;
+    return start;
   }
   const float step = 1.f / static_cast<float>(fadeLength_);
   const float wetTarget = original_.load() ? 0.f : 1.f;
@@ -399,8 +403,17 @@ void Player::render(float *left, float *right, int frames) {
     return v < target ? std::min(target, v + step) : std::max(target, v - step);
   };
   auto gain = [&](const Take *take) { return 1.f + match_ * (take->levelMatch - 1.f); };
+  // A second replacement can retire a program before it was ever heard.
+  // Bridge from the last actual output over 1 ms without retaining a
+  // third graph or substituting raw input for an attenuated predecessor.
+  auto settle = [&] {
+    fadeLeft_ = 0;
+    settleLeft_ = settleLength_;
+    fromL_ = lastL_;
+    fromR_ = lastR_;
+  };
 
-  int blockBegin = 0, blockEnd = 0;
+  int blockBegin = 0, blockEnd = 0, audible = 0;
   bool ready = false, previousReady = false;
   for (int i = 0; i < frames; ++i) {
     peakHoldL_ *= peakDecay_;
@@ -412,6 +425,7 @@ void Player::render(float *left, float *right, int frames) {
     match_ = silent ? matchTarget : ramp(match_, matchTarget);
     if (run_ <= 0 || pos >= total) {
       left[i] = right[i] = 0.f;
+      settleLeft_ = fadeLeft_ = 0;
       meter_.push(0, 0);
       continue;
     }
@@ -433,7 +447,7 @@ void Player::render(float *left, float *right, int frames) {
       // ready. A dry fallback could defeat a user's attenuation here.
       left[i] = right[i] = 0;
       run_ = 0;
-      fadeLeft_ = 0;
+      settleLeft_ = fadeLeft_ = 0;
       playingId_ = fadeId_ = 0;
       meter_.push(0, 0);
       ++pos;
@@ -446,7 +460,9 @@ void Player::render(float *left, float *right, int frames) {
     if (id != playingId_) {
       fadeId_ = playingId_;
       playingId_ = id;
-      fadeLeft_ = silent ? 0 : fadeLength_;
+      if (silent) settleLeft_ = fadeLeft_ = 0;
+      else if (fadeLeft_ || settleLeft_) settle();
+      else fadeLeft_ = fadeLength_;
     }
     float ol = a->l[pos], orr = a->r[pos];
     if (selected && selected->bus) {
@@ -468,8 +484,10 @@ void Player::render(float *left, float *right, int frames) {
       wr = take->r[pos - take->begin] * g;
     }
     if (fadeLeft_ > 0) {
-      float fl = ol, fr = orr;
-      float oldL = ol, oldR = orr;
+      // The preceding dry timeline can differ from the incoming layer
+      // mix. Never substitute the new pre-master signal for that source.
+      float oldL = a->l[pos], oldR = a->r[pos];
+      float fl = oldL, fr = oldR;
       const Take *f = cur && cur->id == fadeId_ ? cur :
                       prev && prev->id == fadeId_ ? prev : nullptr;
       if (previousReady && retiring && retiring->id == fadeId_) {
@@ -481,18 +499,30 @@ void Player::render(float *left, float *right, int frames) {
         const float g = gain(f);
         fl = f->l[pos - f->begin] * g;
         fr = f->r[pos - f->begin] * g;
+      } else if (fadeId_ != 0) {
+        // A zero ID is a deliberate transition from the original.
+        settle();
       }
-      const float t = static_cast<float>(fadeLeft_) / static_cast<float>(fadeLength_);
-      ol += (oldL - ol) * t;
-      orr += (oldR - orr) * t;
-      wl += (fl - wl) * t;
-      wr += (fr - wr) * t;
-      --fadeLeft_;
+      if (fadeLeft_ > 0) {
+        const float t = static_cast<float>(fadeLeft_--) / static_cast<float>(fadeLength_);
+        ol += (oldL - ol) * t;
+        orr += (oldR - orr) * t;
+        wl += (fl - wl) * t;
+        wr += (fr - wr) * t;
+      }
     }
     // Avoid subtract/add roundoff at the endpoints. Steady playback of
     // either side of the A/B switch must be bit-identical to that buffer.
     left[i] = (wet_ == 1 ? wl : ol + (wl - ol) * wet_) * run_;
     right[i] = (wet_ == 1 ? wr : orr + (wr - orr) * wet_) * run_;
+    if (settleLeft_ > 0) {
+      const float t = float(settleLeft_--) / settleLength_;
+      left[i] = t * fromL_ + (1 - t) * left[i];
+      right[i] = t * fromR_ + (1 - t) * right[i];
+    }
+    lastL_ = left[i];
+    lastR_ = right[i];
+    if (running) ++audible;
     meter_.push(left[i], right[i]);
     peakHoldL_ = std::max(std::fabs(left[i]), peakHoldL_);
     peakHoldR_ = std::max(std::fabs(right[i]), peakHoldR_);
@@ -511,6 +541,8 @@ void Player::render(float *left, float *right, int frames) {
   momentary_.store(static_cast<float>(meter_.lufs(4)));
   short_.store(static_cast<float>(meter_.lufs(30)));
   epoch_.fetch_add(1);
+  if (advanced) *advanced = audible;
+  return start;
 }
 
 void Player::meters(ebl_meters &m) const {

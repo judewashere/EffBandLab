@@ -33,7 +33,7 @@ struct EmptyTrack: View {
     var body: some View {
         ZStack {
             SignalArt()
-            VStack(spacing: 10) {
+            VStack(spacing: compact ? 5 : 7) {
                 Text(compact ? "Choose a track" : "Drop a track here")
                     .font(.system(size: compact ? 23 : 27, weight: .semibold, design: .rounded))
                     .tracking(-0.6).foregroundStyle(Ink.text)
@@ -44,6 +44,8 @@ struct EmptyTrack: View {
                         .buttonStyle(ActionButton(primary: true)).keyboardShortcut("o")
                     RecordButton(studio: studio)
                 }.padding(.top, 6)
+                StemImportButton { studio.presentStemImport() }
+                    .accessibilityIdentifier("stems.import")
                 HStack(spacing: 12) {
                     Button { studio.load(.vocalDemo) } label: {
                         HStack(spacing: 5) {
@@ -78,6 +80,7 @@ struct Waveform: View {
             GeometryReader { proxy in
                 let phase = studio.progress
                 let original = studio.original
+                let tempo = studio.tempo
                 Canvas { c, s in
                     let mid = s.height / 2
                     let n = measurement.mins.count
@@ -105,6 +108,24 @@ struct Waveform: View {
                     let style = StrokeStyle(lineWidth: max(1, spacing - 0.6), lineCap: .round)
                     c.stroke(before, with: .color(accent.opacity(0.40)), style: style)
                     c.stroke(after, with: .color(accent), style: style)
+                    if tempo.showGrid && s.width >= 1 && track.duration > 0 {
+                        let step = s.width * tempo.secondsPerBeat / track.duration
+                        let bar = step * Double(tempo.beatsPerBar)
+                        // Thin down to whole bars at long durations, then
+                        // integer multiples of a bar rather than drawing
+                        // thousands of subpixel lines on each refresh.
+                        let divisions = step / Double(tempo.subdivision) >= 8 ? tempo.subdivision : 1
+                        let stride = step >= 6 ? step / Double(divisions) : bar * max(1, ceil(8 / bar))
+                        let marks = min(Int(s.width), Int(s.width / stride))
+                        for i in 0...max(0, marks) {
+                            let x = Double(i) * stride
+                            let strong = step < 6 || i % (tempo.beatsPerBar * divisions) == 0
+                            c.fill(Path(CGRect(x: x, y: 0, width: 1, height: s.height)),
+                                   with: .color(Ink.text.opacity(strong ? 0.4 : 0.16)))
+                            c.fill(Path(CGRect(x: x, y: 0, width: 1.5, height: strong ? 9 : 4)),
+                                   with: .color(Ink.mint))
+                        }
+                    }
                     c.fill(Path(CGRect(x: split - 0.75, y: 0, width: 1.5, height: s.height)), with: .color(Ink.text))
                     var marker = Path()
                     marker.move(to: CGPoint(x: split - 5, y: 0))
@@ -114,7 +135,14 @@ struct Waveform: View {
                     c.fill(marker, with: .color(Ink.text))
                 }
                 .contentShape(Rectangle())
-                .horizontalAdjustment { x in studio.seek(x / max(1, proxy.size.width)) }
+                .horizontalAdjustment { x in
+                    let fraction = min(1, max(0, x / max(1, proxy.size.width)))
+                    if tempo.showGrid && tempo.snap && fraction < 1 {
+                        let frames = Double(track.audio.frames)
+                        let frame = tempo.snapped(Int((fraction * frames).rounded()), rate: track.rate)
+                        studio.seek(min(1, Double(frame) / frames))
+                    } else { studio.seek(fraction) }
+                }
             }
             HStack(spacing: 0) {
                 let n = compact ? 3 : 6

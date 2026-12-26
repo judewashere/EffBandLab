@@ -135,41 +135,116 @@ function microphonePicker(recorder, dialog, start) {
   };
 }
 
-export function bindRecorder({engine, preview, mixer, frameLimit, keep, commitLive}) {
+export function bindRecorder({engine,preview,mixer,frameLimit,keep,commitLive,tempo,comp}) {
   const dialog = $('capture'), start = $('recordStart'), stop = $('recordStop');
   const time = $('recordTime'), level = $('micLevel').firstElementChild;
   const status = $('micStatus'), add = $('keepTake'), listen = $('hearTake');
-  const triggers = ['recordHome', 'recordPlayer', 'recordLayer'].map($).filter(Boolean);
-  const choose = $('recordPosition'), backing = $('listenAlong');
-  let take, audition, numberOfTakes = 0, listenTicket = 0, request = 0, saving = false;
+  const triggers = ['recordHome','recordPlayer','recordLayer'].map($).filter(Boolean);
+  const choose = $('recordPosition'), backing = $('listenAlong'), cancel = $('cancelTake');
+  const keepAll = $('keepAll'), selector = $('takeChoice'), another = $('anotherTake');
+  const confirm = $('takeConfirm');
+  let audition, listenTicket = 0, nextNumber = 1, request = 0, saving = false;
+  let selected = 0, offset = 0, state, stopCue, committingComp = false;
+  const tray = [];
+  const current = () => tray[selected]?.take;
+  const frames = () => tray.reduce((sum,item)=>sum + item.take.left.length,0);
+  const slots = () => 8 - mixer.count;
+  const unload = e => { e.preventDefault(); e.returnValue = true; };
+
   function render(mode, message = '') {
+    state = mode;
     const capturing = mode === 'recording', idle = mode === 'ready', done = mode === 'done';
-    $('captureTitle').textContent = capturing ? 'Recording' : done ? 'Review take' :
-      mixer.count ? 'Record a layer' : 'Record audio';
+    const pending = !!tray.length;
+    $('captureTitle').textContent = capturing ? 'Recording' : mode === 'count' ? 'Count-in' :
+      done ? tray.length > 1 ? 'Review takes' : 'Review take' :
+      pending ? 'Record another take' : mixer.count ? 'Record a layer' : 'Record audio';
     if (idle) inputs.show();
     else inputs.hide();
     $('capturePrivacy').hidden = !idle;
     $('recordOptions').hidden = !idle || !mixer.count;
+    choose.disabled = pending;
+    $('captureTempo').hidden = !idle;
+    $('countDisplay').hidden = mode !== 'count';
     $('takeDisplay').hidden = !capturing && !done;
     $('micLevel').hidden = !capturing;
-    $('cancelTake').textContent = done ? 'Discard' : 'Cancel';
+    $('takeTray').hidden = !done;
+    $('returnTakes').hidden = !(idle && pending);
+    cancel.textContent = done || (idle && pending) ? tray.length > 1 ? 'Discard all' : 'Discard' : 'Cancel';
+    cancel.disabled = saving;
     start.hidden = !idle;
     stop.hidden = !capturing;
     listen.hidden = add.hidden = !done;
     status.textContent = message;
     status.classList.toggle('warning', mode === 'unavailable' || (idle && !!message));
   }
+
+  function updateChoice() {
+    const multiple = tray.length > 1, allFit = tray.length <= slots();
+    const remaining = 2 * frameLimit - mixer.frames - frames();
+    keepAll.disabled = !allFit;
+    if (!allFit) keepAll.checked = false;
+    $('keepAllLabel').hidden = !multiple || !allFit;
+    $('compTakes').hidden = !multiple || !comp;
+    another.disabled = tray.length >= 8 || remaining < .1 * (current()?.sampleRate || 48000);
+    const advice = !allFit ? 'Only ' + slots() + ' layer slots left. Keep one take or a comp.' :
+      multiple ? 'Choose a take to hear it or use it as the starting point for a comp.' :
+      'Record another pass at the same start time, then choose or combine takes.';
+    $('takeAdvice').textContent = (another.disabled ? 'Take limit reached. ' : '') + advice;
+    add.textContent = multiple ? keepAll.checked ? 'Keep all' : 'Keep selected' : 'Add layer';
+  }
+  function review(message) {
+    stopAudition();
+    const entry = tray[selected];
+    if (!entry) return render('ready',message);
+    selector.replaceChildren(...tray.map(({take},i) => {
+      const row = document.createElement('option');
+      row.value = i;
+      row.textContent = take.title + ' · ' + stamp(take.frames / take.sampleRate,true);
+      return row;
+    }));
+    selector.value = selected;
+    selector.parentElement.hidden = tray.length < 2;
+    $('activeMic').textContent = entry.route;
+    time.textContent = stamp(entry.take.frames / entry.take.sampleRate,true);
+    updateChoice();
+    render('done',message || entry.note);
+  }
+  selector.onchange = () => { selected = Number(selector.value); review(); };
+  keepAll.onchange = updateChoice;
+  another.onclick = () => {
+    if (state !== 'done' || saving || another.disabled) return;
+    stopAudition();
+    render('ready');
+    start.focus();
+  };
+  $('returnTakes').onclick = () => {
+    if (state === 'ready' && tray.length) { recorder.cancel(); review(); }
+  };
+
+  function clearCue() { stopCue?.(); stopCue = null; }
   const options = {
     unlock: () => preview.unlock(), frameLimit,
-    onStart({sampleRate, limit, mode, deviceLabel}) {
+    onStart(info) {
+      const {sampleRate, limit, mode, deviceLabel} = info;
       $('activeMic').textContent = inputs.id && inputs.label.startsWith(deviceLabel) ?
         inputs.label : deviceLabel || inputs.label;
       time.textContent = '0:00.0';
       level.style.width = '0';
       level.classList.remove('hot');
       const hint = mode === 'script' ? ' · Basic mode' : '';
-      render('recording', 'Up to ' + stamp(limit / sampleRate) + ' at this position' + hint + '. Keep the app open.');
-      stop.focus();
+      const recording = () => {
+        render('recording', 'Up to ' + stamp(limit / sampleRate) + ' at this position' + hint + '. Keep the app open.');
+        stop.focus();
+      };
+      if (!tempo) return recording();
+      stopCue = tempo.monitorCapture({...info,offset},({beat,remaining}) => {
+        if (state !== 'count') render('count','Recording starts after the count-in.');
+        $('countBeat').textContent = beat || 'Ready';
+        $('countRemaining').textContent = remaining + (remaining === 1 ? ' beat left' : ' beats left');
+      },recording,error => {
+        if (state === 'count') recorder.cancel();
+        else status.textContent = 'Click stopped. ' + error.message;
+      });
     },
     onLevel({sampleRate, frames, peak}) {
       time.textContent = stamp(frames / sampleRate, true);
@@ -178,7 +253,7 @@ export function bindRecorder({engine, preview, mixer, frameLimit, keep, commitLi
     }
   };
   const recorder = engine ? engine.createRecorder(options) : createRecorder(options);
-  const inputs = microphonePicker(recorder, dialog, start);
+  const inputs = microphonePicker(recorder,dialog,start);
 
   function stopAudition() {
     ++listenTicket;
@@ -191,70 +266,87 @@ export function bindRecorder({engine, preview, mixer, frameLimit, keep, commitLi
     }
     listen.textContent = 'Listen';
   }
-  function cancel() {
+  function abortRun() {
     ++request;
     inputs.hide();
     stopAudition();
+    clearCue();
     recorder.cancel();
-    take = null;
+  }
+  function reset() {
+    abortRun();
+    window.removeEventListener('beforeunload',unload);
+    selected = offset = tray.length = 0;
+    committingComp = false;
+    keepAll.checked = true;
   }
   async function begin() {
-    if (recorder.state !== 'idle' || take || !dialog.open || start.hidden || start.disabled) return;
+    if (recorder.state !== 'idle' || state !== 'ready' || !dialog.open || start.disabled || saving) return;
     const ticket = ++request;
-    const offset = mixer.count && choose.value === 'now' ? preview.time : 0;
+    if (!tray.length) offset = mixer.count && choose.value === 'now' ? preview.time : 0;
     const audio = mixer.count && backing.checked && offset < preview.duration ? preview.selected : null;
     const buffer = audio && preview.cache?.get(audio);
-    render('waiting', 'Waiting for microphone access…');
+    render('waiting','Waiting for microphone access…');
     try {
       const clip = await recorder.start({
-        deviceId: inputs.id, offset, projectRate: mixer.project?.rate, otherFrames: mixer.frames,
-        minimumSeconds: .1, guide: buffer?.getChannelData ? buffer : audio
+        deviceId:inputs.id, offset, projectRate:mixer.project?.rate || tray[0]?.take.sampleRate,
+        otherFrames:mixer.frames + frames(), minimumSeconds:.1, leadIn:tempo?.leadIn || 0,
+        guide:buffer?.getChannelData ? buffer : audio
       });
       if (ticket !== request || !dialog.open) return;
-      const {left, right, sampleRate, channels, frames} = clip;
-      take = {left, right, sampleRate, channels, frames, offset, codec: 'Microphone',
-        title: 'Vocal take ' + (numberOfTakes + 1)};
-      time.textContent = stamp(clip.frames / clip.sampleRate, true);
-      const peak = clip.peak >= .99 ? 'Near clipping. Try a little more distance from the mic.' :
+      clearCue();
+      const {left,right,sampleRate,channels,frames:n} = clip;
+      const take = {left,right,sampleRate,channels,frames:n,offset,codec:'Microphone',
+        title:'Vocal take ' + nextNumber++};
+      const peak = clip.peak >= .99 ? 'Near clipping. Move a little farther from the mic.' :
         clip.peak < .0001 ? 'Almost silent. Check your microphone.' :
           'Peak ' + number(20 * Math.log10(clip.peak)) + ' dBFS';
-      const note = clip.reason === 'interrupted' ? 'Take interrupted. ' : '';
-      render('done', note + peak + ' · Starts at ' + stamp(offset, true));
+      const note = (clip.reason === 'interrupted' ? 'Take interrupted. ' : '') + peak +
+        ' · Starts at ' + stamp(offset,true);
+      if (!tray.length) window.addEventListener('beforeunload',unload);
+      selected = tray.length;
+      // Device names stay in the review tray. Never copy them into projects.
+      tray.push({take,note,route:$('activeMic').textContent});
+      review();
       add.focus();
     } catch (error) {
-      if (ticket === request && dialog.open) render('ready', explain(error, !!inputs.id));
+      if (ticket !== request || !dialog.open) return;
+      clearCue();
+      render('ready',explain(error,!!inputs.id));
     }
   }
+
   async function open() {
     if (saving || document.querySelector('dialog[open]')) return;
     const pending = commitLive?.();
     if (pending && !await pending) return;
     preview.pause();
-    choose.options[1].textContent = 'Playhead · ' + stamp(preview.time, true);
+    choose.options[1].textContent = 'Playhead · ' + stamp(preview.time,true);
     choose.value = preview.time > .05 && mixer.count ? 'now' : '0';
     backing.checked = true;
     dialog.showModal();
-    if (take) render('done', 'Couldn’t mix this take. Try again or discard it.');
+    if (tray.length) review();
     else if (recorder.supported) render('ready');
-    else render('unavailable', recordingUnavailable);
-    (take ? add : start.hidden || start.disabled ? $('cancelTake') : start).focus();
+    else render('unavailable',recordingUnavailable);
+    (tray.length ? add : start.hidden || start.disabled ? cancel : start).focus();
   }
   for (const trigger of triggers) trigger.onclick = () => { if (!trigger.disabled) open(); };
   start.onclick = begin;
   stop.onclick = () => {
     stop.hidden = true;
     status.textContent = 'Finishing take…';
+    clearCue();
     recorder.stop();
   };
   listen.onclick = async () => {
     if (audition) { stopAudition(); return; }
     const ticket = ++listenTicket;
     try {
-      const ctx = await preview.unlock();
+      const ctx = await preview.unlock(), take = current();
       if (ticket !== listenTicket || !take || !dialog.open) return;
       const voice = audition = ctx.createBufferSource();
-      voice.buffer = ctx.createBuffer(1, take.left.length, take.sampleRate);
-      voice.buffer.copyToChannel(take.left, 0);
+      voice.buffer = ctx.createBuffer(1,take.left.length,take.sampleRate);
+      voice.buffer.copyToChannel(take.left,0);
       voice.connect(ctx.destination);
       voice.onended = () => { if (audition === voice) stopAudition(); };
       voice.start();
@@ -265,29 +357,81 @@ export function bindRecorder({engine, preview, mixer, frameLimit, keep, commitLi
       status.textContent = 'Unable to preview here. You can still use the take.';
     }
   };
+
+  function confirmLoss(title,note,button) {
+    $('takeConfirmTitle').textContent = title;
+    $('takeConfirmNote').textContent = note;
+    $('takeContinue').textContent = button;
+    confirm.returnValue = '';
+    confirm.showModal();
+    return new Promise(resolve => confirm.addEventListener('close',
+      () => resolve(confirm.returnValue === 'yes'),{once:true}));
+  }
+  $('takeBack').onclick = () => confirm.close('no');
+  $('takeContinue').onclick = () => confirm.close('yes');
   add.onclick = async () => {
-    if (!take || !dialog.open || saving) return;
-    const clip = take;
-    saving = true;
-    take = null;
+    if (state !== 'done' || !current() || !dialog.open || saving) return;
     stopAudition();
-    dialog.close();
+    const all = tray.length > 1 && keepAll.checked;
+    if (!all && tray.length > 1 && !await confirmLoss('Keep this take only?',
+        'The other takes will be discarded once this layer is added.','Keep selected')) return;
+    saving = true;
+    render('saving','Adding to your mix…');
+    let message = 'Couldn’t mix this take. Try again or discard it.';
     try {
-      if (await keep(clip, clip.offset)) { ++numberOfTakes; return; }
-    } catch { /* Retain this take for another attempt. */ }
+      const takes = all ? tray.map(x=>x.take) : [current()];
+      if (await keep(current(),offset,takes,all ? selected : 0)) {
+        reset();
+        dialog.close();
+        return;
+      }
+    } catch (error) { message = error.message || message; }
     finally { saving = false; }
-    take = clip;
-    open();
+    review(message);
   };
-  $('cancelTake').onclick = () => { cancel(); dialog.close(); };
-  dialog.addEventListener('cancel', cancel);
-  dialog.addEventListener('close', () => { if (!dialog.open && !saving) cancel(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) stopAudition(); });
-  window.addEventListener('pagehide', stopAudition);
-  return busy => {
+  $('compTakes').onclick = async () => {
+    if (saving || !comp || state !== 'done' || tray.length < 2) return;
+    stopAudition();
+    const keepOriginals = keepAll.checked && tray.length + 1 <= slots();
+    if (!keepOriginals && !await confirmLoss('Keep only the finished comp?',
+        (tray.length + 1 > slots() ? 'There aren’t enough free layers to keep all takes with the comp. ' : '') +
+        'Adding a comp will discard the individual takes. Cancel in Timeline to return to them.','Open timeline')) return;
+    saving = true;
+    committingComp = keepOriginals;
+    try {
+      const takes = [current(), ...tray.filter((_,i)=>i !== selected).map(x=>x.take)];
+      if (await comp(takes)) {
+        reset();
+        dialog.close();
+      }
+    } catch (error) { status.textContent = error.message; }
+    finally { saving = committingComp = false; }
+  };
+  async function leave() {
+    if (saving || confirm.open) return;
+    if (['count','recording','waiting'].includes(state)) {
+      // Cancel just this pass. Earlier takes remain available.
+      abortRun();
+      if (tray.length) { review(); return; }
+    } else if (tray.length) {
+      stopAudition();
+      if (!await confirmLoss('Discard ' + (tray.length > 1 ? 'all takes?' : 'this take?'),
+          'These recordings have not been added to your project or a backup.','Discard')) return;
+    }
+    reset();
+    dialog.close();
+  }
+  cancel.onclick = leave;
+  dialog.addEventListener('cancel',event => { event.preventDefault(); leave(); });
+  dialog.addEventListener('close',() => { if (!dialog.open && !saving) abortRun(); });
+  document.addEventListener('visibilitychange',() => { if (document.hidden) stopAudition(); });
+  window.addEventListener('pagehide',stopAudition);
+  function sync(busy) {
     for (const trigger of triggers) {
       trigger.hidden = false;
       trigger.disabled = busy || mixer.count >= 8;
     }
-  };
+  }
+  sync.alternates = () => committingComp ? tray.map(x=>x.take) : [];
+  return sync;
 }

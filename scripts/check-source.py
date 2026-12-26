@@ -32,6 +32,8 @@ def check_resources():
     license_text = (ROOT / 'LICENSE').read_bytes()
     require(len(license_text) > 500 and license_text in credit, 'Check project license in notices')
     resources = ROOT / 'Sources/EffBandLabStudio/Resources/Codecs'
+    require(hashlib.sha256((resources / 'GitHub_Invertocat_White.png').read_bytes()).hexdigest() ==
+            '0d4c235fef9efec54174a7c005fc0fe0ce2d63d35c21898ab5148587111397a9', 'Verify GitHub mark')
     for file, expected in [('ThirdPartyNotices.txt', credit),
                            ('BandLabImport.js', WEB['bundle']('bandlab.js').encode()),
                            ('EffBandLabCodecs.js', WEB['bundle']('codecs/encoder.js').encode())]:

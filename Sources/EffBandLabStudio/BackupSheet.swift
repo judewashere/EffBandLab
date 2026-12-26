@@ -15,6 +15,7 @@ struct BackupSheet: View {
                 Text(session.preview == nil ? "Project backups" : "Review backup")
                     .font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 8)
+                GuideButton(topic: .backups, iconOnly: true)
                 Button("Done") { dismiss() }.buttonStyle(ActionButton(compact: true))
                     .accessibilityIdentifier("backup.done").keyboardShortcut(.cancelAction)
             }.padding(16).background(Ink.panel)
@@ -178,6 +179,11 @@ struct BackupSheet: View {
             let settings = project.controls
             Text("\(settings.selection.name) · \(Display.percent(settings.intensity)) · \(Display.rate(project.arrangement.rate))")
                 .font(.callout.weight(.semibold))
+            if project.tempo != TempoGrid().settings {
+                let grid = project.tempo
+                Label("\(grid.bpm) BPM · \(grid.beats) beats per bar · \(grid.countIn) count-in bars", systemImage: "metronome")
+                    .font(.callout).foregroundStyle(Ink.mint)
+            }
             ForEach(Array(project.arrangement.layers.enumerated()), id: \.element.id) { i, row in
                 HStack {
                     Text("\(i + 1)").readout().foregroundStyle(Ink.mint)

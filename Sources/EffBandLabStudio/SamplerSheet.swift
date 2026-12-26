@@ -106,7 +106,10 @@ struct SamplerSheet: View {
             input = nil
             if let edge { show(edge) }
         }
-        .onDisappear { session.close() }
+        .onDisappear {
+            if studio.sampler === session { session.interrupt() }
+            else { session.close() }
+        }
     }
 
     private func header(inline: Bool) -> some View {
@@ -123,6 +126,9 @@ struct SamplerSheet: View {
                 Text(session.title).font(.caption).foregroundStyle(Ink.sub).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 0)
+            if !session.recording && !session.busy {
+                GuideButton(topic: .sampler, iconOnly: true, beforeOpening: { session.interrupt() })
+            }
             if inline { placement.fixedSize() }
             if session.busy { ProgressView().controlSize(.small) }
             else {

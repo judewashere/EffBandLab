@@ -344,12 +344,16 @@ void ebl_player_set_source(ebl_player *p, const ebl_audio *a) {
   (void)ebl_player_try_set_source(p, a);
 }
 void ebl_player_render(ebl_player *p, float *l, float *r, int32_t n) {
-  if (!l || !r || n <= 0) return;
-  if (p) p->player.render(l, r, n);
-  else {
+  (void)ebl_player_render_timed(p, l, r, n, nullptr);
+}
+int64_t ebl_player_render_timed(ebl_player *p, float *l, float *r, int32_t n, int32_t *advanced) {
+  if (p) return p->player.render(l, r, n, advanced);
+  if (advanced) *advanced = 0;
+  if (l && r && n > 0) {
     std::fill_n(l, n, 0.f);
     std::fill_n(r, n, 0.f);
   }
+  return 0;
 }
 void ebl_player_set_playing(ebl_player *p, int32_t v) { if (p) p->player.setPlaying(v != 0); }
 void ebl_player_seek(ebl_player *p, double s) { if (p) p->player.seek(s); }

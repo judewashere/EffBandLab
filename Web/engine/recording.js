@@ -272,7 +272,7 @@ export function createRecorder({unlock, frameLimit = 36000000, onStart, onLevel}
       run.peak = Math.max(peak, run.peak);
       onLevel?.({frames: run.frames, sampleRate: run.sampleRate, peak});
       if (run.frames === run.limit) finish(run, 'limit');
-    } catch (error) { fail(run, error); }
+    } catch (error) { run.frames ? finish(run, 'interrupted') : fail(run, error); }
   }
   function requestStop(run, reason) {
     if (run !== active || run.stopping) return;
@@ -338,6 +338,14 @@ export function createRecorder({unlock, frameLimit = 36000000, onStart, onLevel}
     const stream = await run.media.getUserMedia({video: false, audio});
     if (run !== active) { stopStream(stream); return; }
     run.stream = stream;
+    // A granted stream can arrive while WebKit is waiting for a suspended
+    // context or an audio worklet that never starts. Release hardware even
+    // if those promises never settle. Permission prompts have no time limit.
+    if (!run.identifying) run.deadline = setTimeout(() => {
+      if (active !== run || run.recording) return;
+      if (run.preparing) modules.delete(run.ctx);
+      fail(run, new DOMException('Audio setup timed out. Reopen the recorder and try again.', 'TimeoutError'));
+    }, 10000);
     const tracks = stream.getAudioTracks();
     run.track = tracks[0];
     if (!run.track || run.track.readyState === 'ended')
@@ -375,7 +383,8 @@ export function createRecorder({unlock, frameLimit = 36000000, onStart, onLevel}
         run.mode = 'worklet';
         node.port.onmessage = ({data}) => data === 'end' ? finish(run) : append(run, data);
         node.port.onmessageerror = node.onprocessorerror = () =>
-          fail(run, new Error('The audio processor stopped. Try recording again.'));
+          run.frames ? finish(run, 'interrupted') :
+            fail(run, new Error('The audio processor stopped. Try recording again.'));
         return node;
       } catch (error) {
         if (!ctx.createScriptProcessor) throw error;
@@ -397,12 +406,13 @@ export function createRecorder({unlock, frameLimit = 36000000, onStart, onLevel}
         next = at + input.length;
         const first = Math.max(0, startFrame - at);
         if (first < input.length) append(run, input.slice(first, first + limit - run.frames));
-      } catch (error) { fail(run, error); }
+      } catch (error) { run.frames ? finish(run, 'interrupted') : fail(run, error); }
     };
     return node;
   }
-  async function arm(run, {guide, projectRate, otherFrames = 0, minimumSeconds = 0}) {
+  async function arm(run, {guide, projectRate, otherFrames = 0, minimumSeconds = 0, leadIn = 0}) {
     const {offset} = run;
+    if (!Number.isFinite(leadIn) || leadIn < 0 || leadIn > 96) throw new RangeError('Invalid count-in.');
     const noSpace = 'No space at this position. Start earlier or remove a layer.';
     const preflight = projectRate ?? 8000;
     if (!recordingLimit(preflight, preflight, frameLimit, otherFrames, offset)) throw new Error(noSpace);
@@ -421,8 +431,10 @@ export function createRecorder({unlock, frameLimit = 36000000, onStart, onLevel}
     const worklet = !!globalThis.AudioWorkletNode && !!ctx.audioWorklet?.addModule;
     let ready = false;
     if (worklet) {
+      run.preparing = true;
       try { await prepareMicrophone(ctx); ready = true; }
       catch { if (!ctx.createScriptProcessor) throw new Error(recordingUnavailable); }
+      finally { run.preparing = false; }
     }
     if (active !== run) return;
     if (ctx.state !== 'running') throw new Error('Audio is paused. Return to the app and try recording again.');
@@ -430,7 +442,7 @@ export function createRecorder({unlock, frameLimit = 36000000, onStart, onLevel}
     prepareGuide(run, guide);
     run.source = ctx.createMediaStreamSource(run.stream);
     // Schedule after permission, graph preparation and any large buffer copy.
-    run.startFrame = Math.ceil((ctx.currentTime + .12) * rate);
+    run.startFrame = Math.ceil((ctx.currentTime + .12 + leadIn) * rate);
     run.node = processor(run, ready);
     run.source.connect(run.node);
     run.node.connect(ctx.destination);
@@ -440,8 +452,9 @@ export function createRecorder({unlock, frameLimit = 36000000, onStart, onLevel}
     run.unwatch = watchDevices(run.media, () => checkInputs(run));
     run.contextChange = () => { if (ctx.state !== 'running') run.interrupt(); };
     ctx.addEventListener?.('statechange', run.contextChange);
-    run.deadline = setTimeout(() => requestStop(run, 'limit'), 1500 + 1000 * run.limit / rate);
-    onStart?.({sampleRate: rate, limit: run.limit, startFrame: run.startFrame, mode: run.mode,
+    clearTimeout(run.deadline);
+    run.deadline = setTimeout(() => requestStop(run, 'limit'), 1500 + 1000 * (leadIn + run.limit / rate));
+    onStart?.({sampleRate: rate, limit: run.limit, startFrame: run.startFrame, mode: run.mode, context:ctx,
       deviceId: run.deviceId, deviceLabel: run.deviceLabel});
   }
   function begin(settings) {

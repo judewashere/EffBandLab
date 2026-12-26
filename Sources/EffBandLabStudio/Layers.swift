@@ -3,7 +3,7 @@ import Foundation
 import EffBandLabCore
 #endif
 
-enum LayerTool { case sampler, recorder }
+enum LayerTool { case sampler, recorder, timeline, importTracks([URL]) }
 enum LayerOperation { case add(TrackSource), duplicate, remove, offset(Int) }
 enum LayerAdjustment {
     case level(Double), pan(Double), mute, solo, inserts([FXStage], group: String?)
@@ -209,10 +209,18 @@ extension Array where Element == StudioLayer {
         }
     }
 
-    func summed(rate: Double, frames: Int, inserts: Bool) throws -> StereoPCM {
+    func summed(rate: Double, frames: Int, inserts: Bool,
+                progress: @escaping @Sendable (Double) -> Void = { _ in }) throws -> StereoPCM {
         try Task.checkCancellation()
+        let observer = ExportProgress(progress)
         let raw = withRows(inserts: inserts) { rows in
-            ebl_mix_layers(rows, Int32(rows.count), rate, Int64(frames), { _, _ in Task.isCancelled ? 0 : 1 }, nil)
+            withExtendedLifetime(observer) {
+                ebl_mix_layers(rows, Int32(rows.count), rate, Int64(frames), { value, context in
+                    guard !Task.isCancelled, let context else { return 0 }
+                    Unmanaged<ExportProgress>.fromOpaque(context).takeUnretainedValue().update(value)
+                    return 1
+                }, Unmanaged.passUnretained(observer).toOpaque())
+            }
         }
         guard let raw else {
             try Task.checkCancellation()
@@ -223,6 +231,11 @@ extension Array where Element == StudioLayer {
 }
 
 extension StudioWorker {
+    func editedAudio(_ audio: StereoPCM, title: String, codec: String) throws -> Track {
+        try Task.checkCancellation()
+        return try Track(audio, title: title, channels: 2, codec: codec)
+    }
+
     /// Convert a new source only once, at insertion. Timeline coordinates
     /// are integer frames at the first layer's rate for the project's lifetime.
     func layer(_ input: Track, rate: Double, offset: Double = 0, level: Double = 0) throws -> StudioLayer {

@@ -22,6 +22,7 @@ struct ProjectBackup: Sendable {
     let controls: Controls
     let reference: Reference?
     var bypassedMaster: [FXStage]?
+    var tempo = TempoGrid().settings
 
     var boundedPlayback: Bool {
         reference?.audio.archivePlanes != nil ||
@@ -93,18 +94,22 @@ enum ProjectArchive {
         let layers: [Layer]
         let sources: [Source]
         let reference: ReferenceInfo?
+        let tempo: TempoGrid.Settings?
 
         // Every other field is required by Codable. Extra or duplicate keys,
         // explicit nulls and trailing commas cannot silently lose work.
         var members: Int {
             let fixed = 10 + 10 + controls.fxMembers + sources.count * 4
             let rows = layers.reduce(0) { $0 + 11 + 3 * $1.fx.count }
-            return fixed + rows + (reference == nil ? 0 : 3)
+            return fixed + rows + (reference == nil ? 0 : 3) + (tempo == nil ? 0 : 6)
         }
 
         func validate() throws {
             guard format == "effbandlab.project" else { throw invalid }
-            guard version == 1 else { throw StudioError("This backup uses an unsupported project version.") }
+            guard version == 1 || version == 2 else { throw StudioError("This backup uses an unsupported project version.") }
+            guard version == 1 ? tempo == nil : tempo?.valid == true else {
+                throw StudioError("The project's tempo or grid settings are invalid.")
+            }
             guard validName(name), (8000...384000).contains(rate), (-20...20).contains(dryGain),
                   controls.validForPreset, (1...Arrangement.limit).contains(layers.count),
                   (1...9).contains(sources.count), layers.indices.contains(active) else { throw invalid }
@@ -248,9 +253,11 @@ enum ProjectArchive {
         var settings = project.controls
         let whole = project.bypassedMaster.flatMap { disabled($0) == (settings.fx ?? []) ? $0 : nil }
         if let whole, !whole.isEmpty { settings.fx = whole }
-        let manifest = Manifest(format: "effbandlab.project", version: 1, name: clean(project.name, fallback: "Project"),
+        let tempo = project.tempo == TempoGrid().settings ? nil : project.tempo
+        let manifest = Manifest(format: "effbandlab.project", version: tempo == nil ? 1 : 2,
+                                name: clean(project.name, fallback: "Project"),
                                 rate: state.rate, active: active, dryGain: gain, controls: settings,
-                                fxBypass: whole != nil, layers: layers, sources: sources, reference: reference)
+                                fxBypass: whole != nil, layers: layers, sources: sources, reference: reference, tempo: tempo)
         try manifest.validate()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -384,6 +391,6 @@ enum ProjectArchive {
         if manifest.fxBypass, let rows = controls.fx { controls.fx = disabled(rows) }
         let mask = manifest.fxBypass ? manifest.controls.fx ?? [] : nil
         return ProjectBackup(name: manifest.name, arrangement: project, controls: controls,
-                             reference: reference, bypassedMaster: mask)
+                             reference: reference, bypassedMaster: mask, tempo: manifest.tempo ?? TempoGrid().settings)
     }
 }

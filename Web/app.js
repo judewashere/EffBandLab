@@ -5,12 +5,20 @@ import { bindRack } from './rack.js';
 import { bindRecorder } from './recorder.js';
 import { bindSampler } from './sampler.js';
 import { element, rateLabel, stamp, number, createProfiles, fringe, drawCurve, drawWave, paintPreview } from './visuals.js';
+import { bindGuide } from './guide.js';
+import { bindStemImport, isStemZip } from './stem-import.js';
+import { bindStems } from './stems.js';
+import { bindTempo } from './tempo.js';
+import { bindArrange } from './arrange.js';
 import { bindBackups } from './backups.js';
 import { bindPresets, presetControls, restorePreset } from './presets.js';
 
 const $ = element;
 const setPressed = (id, state) => $(id).setAttribute('aria-pressed', String(state));
-const preview = new Preview(() => paintPreview(preview), {
+const preview = new Preview(() => {
+  paintPreview(preview);
+  tempo?.transport();
+}, {
   error:report,
   stopped() {
     queueMicrotask(() => {
@@ -32,7 +40,7 @@ const bands = ['low_db', 'mid_db', 'high_db'];
 const faders = ['intensity', ...bands, 'input_gain_db', 'ceiling_db', 'amount'];
 let engine, source, master, settings, applied, reference, presets, mixer, rack, showTool, mixing, recording, sampler;
 let waiting = false, locked = true, original = false, amount = 70;
-let backups;
+let backups, tempo, arrange, stemImport;
 let generation = 0, timer = null, downloadURL = null;
 let lastWave = null, deferred = false, dryGain = -4.5;
 
@@ -59,6 +67,7 @@ function draw() {
   if (!engine) return;
   drawCurve(engine, waiting ? settings : applied || settings, source?.sampleRate || 48000);
   if (lastWave) drawWave(lastWave);
+  tempo?.draw();
 }
 
 function showFader(key) {
@@ -93,7 +102,12 @@ function sync() {
   presets.sync(locked);
   mixer.sync(locked, deferred);
   rack(settings.fx,locked,!!settings.fxBypass);
-  recording(locked || (waiting && !deferred) || pending);
+  const busy = locked || (waiting && !deferred) || pending;
+  recording(busy);
+  arrange.sync(busy);
+  stemImport.sync(busy);
+  $('layerStems').hidden = !loaded;
+  $('layerStems').disabled = busy;
   sampler(locked || pending);
   backups.sync(locked);
   $('editSample').disabled = locked || pending;
@@ -116,6 +130,7 @@ function sync() {
   $('open').hidden = $('player').hidden = $('readings').hidden = !loaded;
   if (!loaded) $('compactPlay').hidden = true;
   $('drop').hidden = loaded;
+  tempo.sync(locked);
   $('monitor').classList.toggle('empty', !loaded);
   $('monitor').setAttribute('aria-busy', String(locked || (waiting && !deferred)));
   $('picker').disabled = $('eq').disabled = $('auto_gain').disabled = locked;
@@ -314,6 +329,14 @@ function edit(key, value) {
   schedule();
 }
 
+async function confirmReplace() {
+  const dialog = $('replaceMix');
+  dialog.returnValue = '';
+  dialog.showModal();
+  await new Promise(resolve => dialog.addEventListener('close',resolve,{once:true}));
+  return dialog.returnValue === 'replace';
+}
+
 async function openTrack(input, asReference = false, append = false) {
   if (Array.isArray(input) && input.some(file=>/\.eblproj$/i.test(file.name))) {
     if (input.length!==1 || asReference) return report(new Error('Open one project backup at a time.'));
@@ -324,14 +347,12 @@ async function openTrack(input, asReference = false, append = false) {
   const files = Array.isArray(input) ? input : [input];
   if (!files.length) return;
   if (asReference && files.length > 1) return report(new Error('Choose just one reference track.'));
-  if (files.length + (append ? mixer.count : 0) > 8) return report(new Error('A mix can hold up to eight layers.'));
-  if (!asReference && !append && mixer.count > 1 && !mixer.project.demo) {
-    const dialog = $('replaceMix');
-    dialog.returnValue = '';
-    dialog.showModal();
-    await new Promise(resolve => dialog.addEventListener('close',resolve,{once:true}));
-    if (dialog.returnValue !== 'replace') return;
+  if (files.some(isStemZip)) {
+    if (asReference) return report(new Error('Use one audio file as a reference. Open a stems ZIP in Layers.'));
+    return stemImport.open(files);
   }
+  if (files.length + (append ? mixer.count : 0) > 8) return stemImport.open(files);
+  if (!asReference && !append && (mixer.project?.protect || arrange.hasDraft) && !await confirmReplace()) return;
   append = append && !!source;
   const revision = invalidate(), resume = waiting;
   $('message').hidden = true;
@@ -345,10 +366,7 @@ async function openTrack(input, asReference = false, append = false) {
     if (!append && !asReference && source) await backups.flush();
     const notify = p => progress(reading, p);
     let next, tracks = [], project;
-    if (input?.recording) {
-      tracks.push(input.recording);
-      if (!append) next = input.recording;
-    } else if (input === 'vocal') {
+    if (input === 'vocal') {
       const demo = await layeredDemo(engine,frameLimit,notify);
       next = demo.mix;
       tracks = demo.tracks;
@@ -371,7 +389,6 @@ async function openTrack(input, asReference = false, append = false) {
       if (await makeMix(revision, next)) reference = next;
     } else {
       project = mixer.plan(tracks,append,next?.title,input === 'vocal');
-      if (input?.offset && append) project.items.at(-1).offset = input.offset;
       if (!next) next = await sumProject(project,revision);
       progress('Analyzing audio…');
       staged = true;
@@ -411,55 +428,149 @@ async function openTrack(input, asReference = false, append = false) {
   sync();
 }
 
-// A match or an effects graph can still fail after the file is decoded.
-// Stage it on an independent worker. Keep the current project, transport
-// and export buffers intact until the replacement has a playable master.
-async function restoreProject(saved,notify) {
-  if (locked) throw new Error('Wait for the studio to finish processing.');
-  const restored = restorePreset(saved.controls);
-  const nextSettings = {...engine.defaults,...restored.settings,fxBypass:saved.fxBypass};
-  const base = resolvedSettings(nextSettings,saved.dryGain);
-  const project = mixer.fromBackup(saved.project);
-  const ref = saved.reference || null;
-  locked = true;
-  invalidate();
-  preview.pause();
-  sync();
-  let candidate;
+// Stage newly recorded, arranged and restored audio on an independent
+// worker. A failed match, decoder or effects graph must leave the previous
+// project playable and the unsaved take or edit available for another try.
+async function stageProject(project, controls, gain, ref, strength, notify, worker, signal) {
+  let candidate = worker;
   try {
-    candidate = await createMasteringEngine();
-    const mix = await candidate.mixLayers(project.items, project.rate, frameLimit, p=>notify(.45*p), undefined, true);
+    candidate ??= await createMasteringEngine();
+    const mix = await candidate.mixLayers(project.items,project.rate,frameLimit,p=>notify(.45*p),signal,true);
     notify(.45);
     const measurement = await candidate.load(mix);
     const nextSource = {...mix,...measurement,title:project.name,
       codec:project.items.length===1 ? '1 layer' : project.items.length+' layers'};
-    const match = ref && restored.amount > 0 ?
-      await matchSettings(candidate,ref,restored.amount,base,p=>notify(.45+.2*p),true) : null;
+    const nextGain = gain ?? measurement.autoGainDb;
+    const base = resolvedSettings(controls,nextGain);
+    const match = ref && strength > 0 ?
+      await matchSettings(candidate,ref,strength,base,p=>notify(.45+.2*p),true) : null;
     const parameters = {...base,...match};
     const nextMaster = await candidate.render(parameters,p=>notify(.65+.35*p));
+    if (signal?.aborted) throw new DOMException('Import canceled.','AbortError');
     const old = engine;
     engine = candidate;
     candidate = undefined;
     old.dispose();
-    mixer.commit(project,false,saved.active);
     source = nextSource;
     master = nextMaster;
     applied = parameters;
-    settings = nextSettings;
-    dryGain = saved.dryGain;
-    amount = restored.amount;
+    settings = controls;
+    dryGain = nextGain;
+    amount = strength;
     reference = ref;
-    original = deferred = waiting = false;
+    deferred = waiting = false;
     lastWave = null;
+    $('message').hidden = true;
+  } finally { candidate?.dispose(); }
+}
+
+async function restoreProject(saved,notify) {
+  if (locked) throw new Error('Wait for the studio to finish processing.');
+  const restored = restorePreset(saved.controls);
+  const nextSettings = {...engine.defaults,...restored.settings,fxBypass:saved.fxBypass};
+  const project = mixer.fromBackup(saved.project);
+  locked = true;
+  invalidate();
+  preview.pause();
+  sync();
+  try {
+    await stageProject(project,nextSettings,saved.dryGain,saved.reference || null,restored.amount,notify);
+    mixer.commit(project,false,saved.active);
+    tempo.restore(saved.tempo);
+    original = false;
     presets.clear();
-    $('message').hidden = $('liveMode').hidden = true;
+    $('liveMode').hidden = true;
     preview.load(source);
     showTool('Layers');
   } finally {
-    candidate?.dispose();
     locked = false;
     if (waiting) schedule(true);
     else sync();
+  }
+}
+
+async function commitLayers({next,index}) {
+  if (locked || mixer.pending || waiting) throw new Error('Wait for the current mix to finish.');
+  const append = !!source;
+  locked = true;
+  invalidate();
+  preview.pause();
+  sync();
+  try {
+    await stageProject(next,settings,append ? dryGain : null,reference,amount,p=>progress('Preparing layers…',p));
+    mixer.commit(next,append,index);
+    if (append) preview.replace(source,original ? source : master,$('level').checked);
+    else {
+      original = false;
+      preview.load(source);
+      backups.begin();
+    }
+    showTool('Layers');
+    return true;
+  } finally {
+    locked = false;
+    progress();
+    sync();
+  }
+}
+
+// Decode one selected file at a time and use the same worker to stage the
+// resulting mix. On failure or cancellation, no partial project is installed.
+async function importTracks({batch,append,name,signal,notify}) {
+  if (locked || mixer.pending || waiting) throw new Error('Wait for the current mix to finish, then try again.');
+  if (!batch.length || batch.length + (append ? mixer.count : 0) > 8)
+    throw new Error('Choose tracks that fit within eight layers.');
+  locked = true;
+  invalidate();
+  preview.pause();
+  sync();
+  let worker;
+  const stop = () => { if (worker !== engine) worker?.dispose(); };
+  const check = () => { if (signal.aborted) throw new DOMException('Import canceled.','AbortError'); };
+  signal.addEventListener('abort',stop,{once:true});
+  try {
+    if (!append && source) await backups.flush();
+    check();
+    worker = await createMasteringEngine();
+    check();
+    const tracks = [];
+    let available = 2*frameLimit - (append ? mixer.frames : 0);
+    for (const [i,entry] of batch.entries()) {
+      if (available < 1) throw new Error('This mix is full. Choose fewer or shorter tracks.');
+      const tick = p => notify('Reading ' + (i+1) + ' of ' + batch.length + ' · ' + entry.title,
+        .65 * (i+p)/batch.length);
+      tick(0);
+      try {
+        const file = await entry.read(p=>tick(.3*p));
+        check();
+        const track = await readTrack(file,worker,Math.min(frameLimit,available),p=>tick(.3+.7*p));
+        check();
+        available -= track.left.length;
+        tracks.push({...track,title:entry.title});
+      } catch (error) {
+        check();
+        throw new Error(entry.title + ' · ' + (error.message || 'Couldn’t open this track.') +
+          ' Uncheck it to import the rest, or try a WAV export.');
+      }
+    }
+    const next = mixer.plan(tracks,append,name);
+    next.protect = true;
+    await stageProject(next,settings,append ? dryGain : null,append ? reference : null,amount,
+      p=>notify('Mixing layers…',.65+.35*p),worker,signal);
+    mixer.commit(next,append);
+    if (append) preview.replace(source,original ? source : master,$('level').checked);
+    else {
+      original = false;
+      $('liveMode').hidden = true;
+      preview.load(source);
+      backups.begin();
+    }
+    showTool('Layers');
+  } finally {
+    signal.removeEventListener('abort',stop);
+    stop();
+    locked = false;
+    sync();
   }
 }
 
@@ -476,9 +587,12 @@ function bindControls() {
       schedule(true);
     }
   });
-  mixer = bindMixer({schedule,report,currentTime:() => preview.time,presets,frameLimit,
+  tempo = bindTempo({preview,report,changed:()=>backups.sync(locked)});
+  const getTempo = () => tempo.settings;
+  mixer = bindMixer({schedule,report,currentTime:() => preview.time,presets,frameLimit,getTempo,
     metadata:()=>backups.sync(locked)});
   showTool = bindTools(draw);
+  stemImport = bindStemImport({mixer,frameLimit,preview,commitLive,apply:importTracks,report,confirmReplace});
   rack = bindRack({presets, mixer, report, openFX:() => showTool('Fx'),
     bypassMaster:value => edit('fxBypass',value),
     applyMaster(fx) {
@@ -487,8 +601,18 @@ function bindControls() {
     }
   });
   // Capture belongs to this window and survives a project worker swap.
-  recording = bindRecorder({preview,mixer,frameLimit,commitLive:() => deferred && commitLive(),
-    keep:(recording,offset) => openTrack({recording,offset},false,true)});
+  recording = bindRecorder({preview,mixer,frameLimit,tempo,commitLive:() => deferred && commitLive(),
+    keep:(_take,_offset,takes,index) => commitLayers(mixer.planTakes(takes,index)),
+    comp:takes => arrange.open('comp',[],takes)});
+  arrange = bindArrange({preview,mixer,frameLimit,commitLive,showLayers:()=>showTool('Layers'),report,
+    getTempo,getEngine:()=>engine,mixLayers:(...args)=>engine.mixLayers(...args),
+    keepScratch:()=>recording.alternates().length,
+    commit:edit => {
+      if (!edit.scratch) return commitLayers(mixer.planArrangement(edit));
+      const comp = {...edit.track,title:edit.name,offset:edit.offset};
+      return commitLayers(mixer.planTakes([comp,...recording.alternates()]));
+    }
+  });
   sampler = bindSampler({preview,mixer,frameLimit,openTrack,commitLive,report,
     showLayers:() => showTool('Layers')});
   let latest, controlSource;
@@ -503,9 +627,9 @@ function bindControls() {
       const project = mixer.project;
       if (!project) { latest = controlSource = null; return null; }
       const active = project.items.indexOf(mixer.selected);
-      if (latest?.project!==project || latest.active!==active || controlSource!==settings ||
+      if (latest?.project!==project || latest.active!==active || controlSource!==settings || latest.tempo!==getTempo() ||
           latest.reference!==reference || latest.controls.matchAmount!==amount || latest.dryGain!==dryGain) {
-        latest = {project,active,controls:presetControls(settings,amount),reference,dryGain,fxBypass:!!settings.fxBypass};
+        latest = {project,active,tempo:getTempo(),controls:presetControls(settings,amount),reference,dryGain,fxBypass:!!settings.fxBypass};
         controlSource = settings;
       }
       return latest;
@@ -513,6 +637,9 @@ function bindControls() {
   });
   // Saving, renaming and deleting can change Reset without a DSP revision.
   $('presetDialog').addEventListener('close', sync);
+  const warnDraft = () => { $('backupDraft').hidden = !arrange.hasDraft; };
+  $('arrange').addEventListener('close',warnDraft);
+  $('backupDialog').addEventListener('beforetoggle',warnDraft);
   createProfiles(engine, profile => edit('profile', profile));
   for (const key of faders) {
     const input = $(key);
@@ -617,6 +744,7 @@ function bindTransport() {
     } else if (e.code === 'KeyA') select(true);
     else if (e.code === 'KeyB') select(false);
     else if (e.code === 'KeyL' && !e.repeat) $('loop').click();
+    else if (e.code === 'KeyM' && !e.repeat) $('toggleClick').click();
     else if (['ArrowLeft', 'ArrowRight'].includes(e.code) &&
              (!e.target.closest?.('input') || e.target === $('seek'))) {
       e.preventDefault();
@@ -707,6 +835,8 @@ function suggestedName(profile, kind) {
 function bindExport() {
   const save = $('save');
   let exportTicket = 0, controller, suggestion;
+  bindStems({frameLimit,mixer,preview,commitLive,report,mixLayers:(...args)=>engine.mixLayers(...args),
+    recover:async error=>{ if (lostRuntime(error)) await restoreSource(); }});
   $('export').onclick = async () => {
     if (deferred && !await commitLive()) return;
     if (!master || locked || waiting || $('presetDialog').open) return;
@@ -731,6 +861,7 @@ function bindExport() {
   $('cancel').onclick = () => save.close();
   save.addEventListener('close', () => {
     ++exportTicket;
+    $('openStems').disabled = false;
     controller?.abort();
     controller = null;
     $('encode').disabled = $('format').disabled = $('filename').disabled = $('outputRate').disabled = false;
@@ -757,6 +888,7 @@ function bindExport() {
     }
     $('encode').disabled = $('format').disabled = $('filename').disabled = $('outputRate').disabled = true;
     $('encode').textContent = 'Encoding…';
+    $('openStems').disabled = true;
     const audio = master;
     const {suffix, output, compressed} = exportOptions(kind, audio.sampleRate, audio.left.length);
     try {
@@ -801,14 +933,29 @@ function bindExport() {
       $('exportError').textContent = error.message || 'Couldn’t encode this file. Try WAV.';
       $('exportError').hidden = false;
     } finally {
+      if (ticket === exportTicket) $('openStems').disabled = false;
       if (ticket === exportTicket)
         $('encode').disabled = $('format').disabled = $('filename').disabled = $('outputRate').disabled = false;
     }
   });
 }
 
+function showStudioLinks() {
+  // Keep the opening and download notices identical. They are separate
+  // from the audio download anchors, which are replaced after every export.
+  const links = document.querySelector('#drop .studioLinks');
+  for (const id of ['exportLinks','backupReady','stemLinks']) $(id).append(links.cloneNode(true));
+  const current = location.hostname === 'effbandlab.lol';
+  const original = location.hostname === 'effbandlab.nuttypitch64.chatgpt.site';
+  $('originHelp').hidden = !(current || original);
+  $('fromOriginal').hidden = !current;
+  $('toCustom').hidden = !original;
+}
+
 async function start() {
   fringe();
+  showStudioLinks();
+  bindGuide();
   $('dismiss').onclick = () => { $('message').hidden = true; };
   try {
     engine = await createMasteringEngine();

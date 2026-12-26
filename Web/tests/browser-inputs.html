@@ -19,6 +19,7 @@
 <script type="module">
 import {createMasteringEngine} from '../engine/index.js';
 import {bindRecorder} from '../recorder.js';
+import {bindTempo} from '../tempo.js';
 const $ = id=>document.getElementById(id);
 const log = $('report');
 const line = text=>{ log.textContent += text + '\n'; };
@@ -38,7 +39,7 @@ async function waitFor(condition, label) {
 const one = {kind:'audioinput',deviceId:'test-internal',label:'Simulated internal mic',groupId:'group1'};
 const usb = {kind:'audioinput',deviceId:'test-usb',label:'Simulated USB mic',groupId:'group2'};
 const devices = new EventTarget(), captures = [], tracks = [];
-let ctx, engine, allowed = false, plugged = false, saved, oscillator;
+let ctx, engine, allowed = false, plugged = false, saved, oscillator, sink, takes, chosen, pulseCount = 0;
 devices.getSupportedConstraints = () => ({deviceId:true});
 devices.enumerateDevices = async () => allowed ? (plugged ? [usb,one] : [one]) : [{kind:'audioinput',deviceId:'',label:''}];
 devices.getUserMedia = async ({audio}) => {
@@ -64,10 +65,15 @@ function connect(value) {
 }
 async function run() {
   $('run').disabled = true;
+  line('Checking the silent Web Audio path…');
   try {
     require(navigator.mediaDevices === devices, 'Synthetic inputs unavailable');
     ctx = new AudioContext();
-    await ctx.resume();
+    await Promise.race([ctx.resume(),new Promise((_,reject)=>setTimeout(
+      ()=>reject(new Error('Web Audio did not start')),6000))]);
+    sink = ctx.createGain();
+    sink.gain.value = 0;
+    sink.connect(ctx.destination);
     oscillator = ctx.createOscillator();
     oscillator.frequency.value = 997;
     oscillator.start();
@@ -89,14 +95,30 @@ async function run() {
     require($('micSource').value === usb.deviceId, 'Lost input selection');
     line('PASS USB input detached and reattached.');
     $('recordStart').click();
+    await waitFor(()=>!$('countDisplay').hidden,'count-in');
+    require($('recordStop').hidden && $('takeDisplay').hidden, 'Armed controls visible while counting in');
     await waitFor(()=>!$('recordStop').hidden,'start');
+    require(pulseCount > 0 && $('countDisplay').hidden,'Missing count-in pulse');
     require($('activeMic').textContent === usb.label && captures[1] === usb.deviceId,'Wrong input');
     await waitFor(()=>parseFloat($('recordTime').textContent.split(':')[1]) >= 1.5,'recorded audio');
     $('recordStop').click();
     await waitFor(()=>!$('keepTake').hidden,'finish');
     require(captures.length === 2 && tracks.every(t => t.readyState === 'ended'),'Open recording stream');
+    $('anotherTake').click();
+    await waitFor(()=>!$('recordStart').hidden && !$('recordStart').disabled,'second pass ready');
+    $('recordStart').click();
+    await waitFor(()=>!$('recordStop').hidden, 'second pass start');
+    await waitFor(()=>parseFloat($('recordTime').textContent.split(':')[1]) >= .5, 'second pass audio');
+    $('recordStop').click();
+    await waitFor(()=>!$('keepTake').hidden && $('takeChoice').options.length === 2,'review takes');
+    require($('keepAll').checked && captures[2]===usb.deviceId && tracks.every(t=>t.readyState==='ended'),'Second input changed or still live');
+    $('takeChoice').value = '0';
+    $('takeChoice').dispatchEvent(new Event('change'));
     $('keepTake').click();
-    await waitFor(()=>!!saved,'add layer');
+    await waitFor(()=>!!saved,'keep takes');
+    require(takes?.length === 2 && chosen===0 && takes[0]===saved && takes[1].frames<saved.frames,
+      'Wrong takes kept or activated');
+    line('PASS Count-in, second pass, selection and keep all.');
     require(!('deviceId' in saved || 'deviceLabel' in saved),'Device identity entered audio');
     const max = saved.left.reduce((peak,s)=>Math.max(peak,Math.abs(s)),0);
     require(max>.03 && max<.3, 'Calibration level outside range, peak '+max);
@@ -128,17 +150,33 @@ try {
   require(navigator.mediaDevices === devices,'Cannot install synthetic devices');
   const response = await fetch('../index.html');
   const html = new DOMParser().parseFromString(await response.text(),'text/html');
-  for (const id of ['capture','recordHome','recordPlayer','recordLayer']) {
+  for (const id of ['capture','takeConfirm','recordHome','recordPlayer','recordLayer',
+      'tempoDialog','openTempo','toggleClick','meterLabel','beatRuler']) {
     const element = document.importNode(html.getElementById(id), true);
     document.body.append(element);
   }
   engine = await createMasteringEngine();
-  const sync = bindRecorder({engine, preview:{pause(){}, time:0, unlock:async()=>ctx},
-    mixer:{count:0,frames:0},frameLimit:1440000,keep(clip){saved=clip;return true;}});
+  const preview = {pause(){}, time:0, unlock:async()=>ctx};
+  const tempo = bindTempo({preview,report:fail,changed(){}});
+  tempo.restore({bpm:180,beats:3,division:2,countIn:1,snap:true});
+  // Run the same Web Audio clock as a real recording. Only the click output
+  // is redirected to a silent bus. The simulated mic has its own signal.
+  const silentTempo = {
+    get leadIn(){return tempo.leadIn;},
+    monitorCapture(info,...handlers) {
+      const context = {get currentTime(){return ctx.currentTime;},sampleRate:ctx.sampleRate,
+        createBuffer:(...args)=>ctx.createBuffer(...args),
+        createBufferSource(){pulseCount++;return ctx.createBufferSource();},destination:sink};
+      return tempo.monitorCapture({...info,context},...handlers);
+    }
+  };
+  const sync = bindRecorder({engine,preview,tempo:silentTempo,
+    mixer:{count:0,frames:0},frameLimit:1440000,
+    keep(clip,offset,batch,index){saved=clip;takes=batch;chosen=index;return true;}});
   sync(false);
-  for (const id of ['recordHome','recordPlayer','recordLayer']) $(id).hidden = true;
-  $('run').disabled = false;
+  for (const id of ['recordHome','recordPlayer','recordLayer','openTempo','toggleClick','meterLabel']) $(id).hidden = true;
   $('run').onclick = run;
+  $('run').disabled = false;
 } catch(error) { fail(error); }
 </script>
 </html>

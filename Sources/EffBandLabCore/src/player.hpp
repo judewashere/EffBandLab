@@ -63,7 +63,7 @@ public:
   void setSource(std::shared_ptr<const Audio> data);
   void setSource(const Audio &a) { setSource(std::make_shared<const Audio>(a)); }
 
-  void render(float *left, float *right, int frames); // audio thread
+  int64_t render(float *left, float *right, int frames, int32_t *advanced = nullptr); // audio thread
 
   void setPlaying(bool p);
   void seek(double seconds);
@@ -125,6 +125,10 @@ private:
   // Keep IDs across callbacks, never pointers into reclaimed takes.
   uint64_t playingId_ = 0, fadeId_ = 0;
   int fadeLeft_ = 0, fadeLength_ = 441;
+  // If multiple program changes overtake a callback, the audible
+  // predecessor may already have been reclaimed. Keep only its last frame.
+  int settleLeft_ = 0, settleLength_ = 44;
+  float lastL_ = 0, lastR_ = 0, fromL_ = 0, fromR_ = 0;
   int64_t releasePos_ = -1;
   float wet_ = 1.f, match_ = 0, run_ = 0, peakHoldL_ = 0, peakHoldR_ = 0, peakDecay_ = 1;
 };

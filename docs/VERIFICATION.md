@@ -4,7 +4,7 @@ The Mac, iOS and web studios produce 320 kbps MP3, M4A with AAC-LC at a 256 kbps
 
 ## Recording, inputs and layer checks
 
-The release Swift suite passed all 83 tests. Thirteen cover recording and input selection. They exercise explicit selection across takes, clearing the choice through System default, separate studio windows, a stereo pair from a four-input interface, stable identities for two microphones with matching names, denied access, cancellation during discovery, an unexpected route substitution, an interrupted take, layer alignment, reference preservation, multiple takes with effects, export and undo. The simulator tests open **Record** with and without a track, verify access to **Microphone**, **Find microphones** and **Start recording**, then cancel. They never press a real hardware access button. [Native iPhone example](previews/iphone-record.png) · [Native iPad example](previews/ipad-record.png)
+The release Swift suite passed all 122 tests. Thirteen cover recording and input selection. They exercise explicit selection across takes, clearing the choice through System default, separate studio windows, a stereo pair from a four-input interface, stable identities for two microphones with matching names, denied access, cancellation during discovery, an unexpected route substitution, an interrupted take, layer alignment, reference preservation, multiple takes with effects, export and undo. The simulator tests open **Record** with and without a track, verify access to **Microphone**, **Find microphones** and **Start recording**, then cancel. They never press a real hardware access button. [Native iPhone example](previews/iphone-record.png) · [Native iPad example](previews/ipad-record.png)
 
 The native choice stays in the current studio window. These views use a synthetic USB input. A [remembered input](previews/input-unverified.png) can be verified by Find microphones or Start recording. A [missing input](previews/input-missing.png) disables Start after discovery. The [reconnected device](previews/input-returned.png) restores it. Selecting System default clears the preference.
 
@@ -16,23 +16,39 @@ An additional Chrome run used Chromium’s generated microphone inputs in an iso
 
 The two demo layers sum exactly to the original over 2,116,800 channel samples. The mixer tests include eight overlapping layers, mixed sample rates, solo, mute, silence, pan, offsets, trim, duplicate, remove, undo and transactional rollback. The whole-mix and per-layer processors preserve effect order, bypass and offline export.
 
+## BandLab migration and songwriting tools
+
+The tests use synthetic signals, files exported by both builds and the bundled demo. No private BandLab account or project was used. This validates exported audio interchange. The app cannot retrieve a private BandLab session, restore MIDI notes or reconstruct automation.
+
+| Feature | What the tests check |
+| --- | --- |
+| Import BandLab tracks | [Browser ZIP reader](../Web/tests/stem-archive.mjs) and Apple fixtures cover stored and DEFLATE data, nested folders, Unicode filenames, unsupported entries, wrong sizes and CRCs, archive limits, cancellation and retry. An invalid second file leaves the open mix unchanged. Adding the selection can be undone in one step. |
+| Stem export | [Web exports](../Web/tests/session.mjs) are checked with Python’s ZIP reader and independent WAV parsing. The Apple tests read eight web files and the web tests read six Apple files. Independent FFmpeg decoding matched all 14 WAV data blocks sample for sample. The checks include mixed rates, timing, trims, dry and processed versions, mute, solo, inserts, bypass and floating-point headroom. |
+| Timeline | [Browser editor](../Web/tests/arrange.mjs) and [Apple timeline](../Tests/EffBandLabStudioTests/TimelineTests.swift) tests check frame positions, zoom, edits, overlaps, preview and cancellation. Applying a replacement preserves the target’s insert settings. Undo restores the previous source. |
+| Takes and comping | [Comp tests](../Tests/EffBandLabStudioTests/CompTests.swift) compare aligned phrases and complementary fades to independent frame data. [Studio tests](../Web/tests/session-studio.mjs) cover a second pass, interruptions, audition, selecting a take, preserving muted alternatives, saving a comp and undo. |
+| Metronome and count-in | The browser simulates five minutes at 137 BPM. [Apple clock tests](../Tests/EffBandLabStudioTests/TempoTakeTests.swift) include a million-beat rounding check, looping, seeking, a count-in ending inside an input buffer, backing at a different rate and a long rack that must finish warming up before the playhead advances. |
+
+Both the Apple and web guides include searchable steps for these workflows. The native iPhone and iPad checks save a ZIP in Files, relaunch the app, choose the saved archive, select the dry set from paired stems and confirm that the expected two layers reopen. The web app includes a dedicated import action on the home screen, in Layers and in the guide. In the installed Safari app the test exports two dry stems, saves the ZIP to Files, opens it through the guide, reviews two tracks, adds them to the demo and checks for four independent layers.
+
+[Import instructions](previews/web-app-import.png) · [iPhone track selection](previews/iphone-import-selection.png) · [iPad track selection](previews/ipad-import-selection.png) · [Safari ZIP review](previews/web-app-track-review.png)
+
 ## Live effects, sampler and project recovery
 
 - The [live engine checks](../validation/live.md) found exact agreement in 136 native stream and offline cases and 40 layered Mix and Master playback comparisons through the final frame. A separate native and WebAssembly comparison covered 185 cases and 6,142,074 samples. The largest absolute difference was 2.98 × 10⁻⁸. The tests include finite drains, rapid edits, delay continuity, looping, seeking and processor resets.
 - The studio tests change active track and master chains while playback continues. They verify per-track presets, bypass, preservation of dry audio, a deferred measurement and an export using the latest revision. The sampler tests exercise sample-accurate selections, edit undo, transposition, sustain and release, note stealing, dry audition and adding a recorded chord as another editable layer.
-- The [project exchange checks](PROJECTS.md#file-format-for-contributors) load a web file in Swift and an Apple file in the web reader and studio. They check a shared source, mixed sample rates, trims, placement, active layer, reference, bypass and controls. A separate restore and re-export in the web studio produced the same WAV, byte for byte. Tests cover invalid lengths, corrupted audio and manifests, quota failure, concurrent saves, retaining the previous version and a failed render during restore.
+- The [project exchange checks](PROJECTS.md#file-format-for-contributors) load a web file in Swift and an Apple file in the web reader and studio. They check a shared source, mixed sample rates, trims, placement, active layer, reference, bypass and controls. Both directions also preserve a version 2 grid at 137 BPM with seven beats per bar and a two-bar count-in. The browser rejects 193 damaged, incomplete or unsupported project cases. Appending a layer retains the open timeline draft and its undo history. Reversing a conflicting layer edit can restore a temporarily hidden draft. A separate restore and re-export in the web studio produced the same WAV, byte for byte. Tests cover invalid lengths, corrupted audio and manifests, quota failure, concurrent saves, retaining the previous version and a failed render during restore.
 - The iPhone and iPad simulator tests include layer creation, insert controls, sampling, a saved snapshot and its restore review. [iPhone backups](previews/iphone-backups.png) · [iPad backups](previews/ipad-backups.png)
 - The native iPhone simulator saved the bundled demo to Files, quit, relaunched with an empty studio, picked the file, displayed the review and [restored a playable project](previews/iphone-file-restored.png). The browser reader decoded the 8,467,753-byte file. All 2,116,800 channel samples matched an independent decode of the stereo demo. The UI test covers the full system save panel, including the suggested filename used when preparing the file.
 
 ## Safari and the public site
 
-- All 46 published files were checked with anonymous HTTPS requests. The check follows the host’s index redirect, verifies JavaScript and WASM media types, and factors out a host-injected browser check from the HTML comparison. The 44 cached app assets exclude the worker itself and the optional codec source ZIP. A real browser upgrade activated the next build, cleared its predecessor’s scoped cache and left the active page intact.
-- A disposable iOS 26.5 iPhone 17 simulator opened the [public site](https://effbandlab.nuttypitch64.chatgpt.site) in Safari and installed it with **Open as Web App**. Both Safari and the icon launch exercised the preset panel, microphone selector, demo layers, mute, Original/Master and Export. The software keyboard stayed closed when opening Export. [Home Screen studio](previews/web-app-home.png) · [Recording setup](previews/web-app-record.png) · [Export](previews/web-app-export.png)
+- All 58 published files were checked with anonymous HTTPS requests. The check follows the host’s index redirect, verifies JavaScript and WASM media types, and factors out a host-injected browser check from the HTML comparison. The 56 cached app assets exclude the worker itself and the optional codec source ZIP. A real browser upgrade activated the next build, cleared its predecessor’s scoped cache and left the active page intact.
+- A disposable iOS 26.5 iPhone 17 simulator opened the [public site](https://effbandlab.lol) in Safari and installed it with **Open as Web App**. Both Safari and the icon launch exercised the guide, BandLab importer, preset panel, microphone selector, demo layers, tempo, timeline duplication and undo, mute, Original/Master, export and stem selection. The software keyboard stayed closed when opening Export. [Home Screen studio](previews/web-app-home.png) · [Recording setup](previews/web-app-record.png) · [Export](previews/web-app-export.png)
 - The Home Screen app exercised [inserts](previews/web-app-inserts.png), [sample editing](previews/web-app-sampler.png), the [instrument](previews/web-app-keys.png), [local saves](previews/web-app-backups.png) and restore. A project downloaded from the public build was saved to Files, selected through the [file picker](previews/web-backup-picker.png), [reviewed](previews/web-backup-review.png) and [reopened with two layers](previews/web-app-reopened.png). In a separate local run, the Mac studio opened the iPhone simulator’s 16,935,153-byte project, restored it, saved a snapshot and wrote a new project file. The web reader verified all layer settings, master controls and 4,233,600 dry channel samples against the first file and independently decoded demo and surf sources.
 - A [muted Safari AudioWorklet](previews/safari-live.png) at 48 kHz verified independent track and master gains, live changes, a keyboard through both racks, dry audition and a four-note bounce. A local [offline recovery test](previews/safari-recovery.png) disabled asset delivery after installing the app, reopened a fresh page, restored the newest and previous saves and checked the portable audio.
 - In Safari, a download of the local release candidate’s demo master produced a 24-bit stereo WAV with 1,058,400 frames at 44.1 kHz in the disposable simulator. Separate in-memory MP3, AAC and ALAC round trips each yielded 1,058,400 frames. A generated AudioWorklet signal captured all 45,001 samples exactly with a silent output. [Safari audio report](previews/safari-audio.png)
 - On the installed web app, **Open in… → Save to Files → On My iPhone → Save** kept a WAV byte-for-byte identical to Safari’s download. After returning from the [preview](previews/web-app-download.png), **Done** closed the dialog and the next export opened without triggering the keyboard. Successive saves produced MP3 at 320 kbps, M4A with AAC at about 255 kbps and M4A with 24-bit Apple Lossless. FFmpeg decoded all 1,058,400 intended stereo frames per file at 44.1 kHz, respecting the AAC container duration. At zero offset, the MP3 and AAC correlations with the WAV were 0.99987 and 0.99904 respectively. Apple Lossless decoded identically to the WAV.
-- An isolated test page replaced the device list with two synthetic inputs and generated a real Web Audio stream. Safari’s input test added, removed, reconnected and selected a virtual USB device, captured at 48 kHz, placed the result with a 0.25 s offset, checked every stereo sample and decoded its 24-bit master. [Safari input report](previews/safari-inputs.png)
+- An isolated test page replaced the device list with two synthetic inputs and generated a real Web Audio stream. Safari’s input test added, removed, reconnected and selected a virtual USB device, ran a count-in, captured two takes at 48 kHz, selected the earlier take, kept both passes, placed the result with a 0.25 s offset, checked every stereo sample and decoded its 24-bit master. [Safari input report](previews/safari-inputs.png)
 - The BandLab translator handled two public eight-effect presets. A Safari run entered a real public link in **Import from BandLab**, displayed all eight converted effects and completed **Save & apply**. This establishes link compatibility for the examples. The local processors approximate those effects. It does not establish sonic equivalence or guarantee future service access.
 - The independent native and WASM insert checks cover 16 processing types, mixed chains up to 20 stages, validation boundaries, near-empty inputs, cancellation and recovery. See [engine notes](../Web/engine/README.md). A preset with no translated effect can never masquerade as an imported chain.
 
@@ -76,7 +92,7 @@ The local `dist/EffBandLab-Codec-Check.zip` contains those four files, `Measurem
 
 | Test | Result |
 | --- | --- |
-| Swift suite | All 83 tests passed, including 12 compressed audio and workflow tests, nine preset tests and the bundled vocal workflow |
+| Swift suite | All 122 tests passed, including 12 compressed audio and workflow tests, nine preset tests and the bundled vocal workflow |
 | Independent imports | 12 tagged MP3, AAC and ALAC files at 44.1/48 kHz mono and stereo, plus four matched AAC controls with perceptual noise substitution disabled |
 | Independent app exports | 12 files, all with the expected decoder frame count. Peak markers at the start, buffer boundaries and end shifted at most one sample |
 | Native and web comparison | 12 exports, 2,276,522 bytes identical. Apple and web used separate PCM readers and block sizes of 32,768 and 3,571 frames |
@@ -95,7 +111,7 @@ The command-line and studio paths check declared lengths conservatively. An unta
 
 ## Studio and signal processor
 
-- The packaged HTML test started the actual worker, selected all eight profiles, exercised A/B, gain, looping, reset, rollback and matching, generated typed downloads and reimported MP3 and both M4A codecs. It canceled AAC, immediately exported MP3 and checked source preservation during sample-rate conversion. The hosted service worker test checked all 44 cached resources and verified that user files were excluded.
+- The packaged HTML test started the actual worker, selected all eight profiles, exercised A/B, gain, looping, reset, rollback and matching, generated typed downloads and reimported MP3 and both M4A codecs. It canceled AAC, immediately exported MP3 and checked source preservation during sample-rate conversion. The hosted service worker test checked all 56 cached resources and verified that user files were excluded.
 - Tests cover a 96 kHz input converted to 48 kHz MP3 and explicit 44.1 kHz output in five formats. Input duration and the device frame limit determine eligible conversion rates. For long 8 kHz recordings the tests cover 48, 44.1 and 32 kHz defaults as well as the case where none fit.
 - The WebAssembly processor matched native results across 73 renders, eight reference matches and 7,677,034 channel samples with a maximum absolute sample difference of 5.96 × 10⁻⁸. Nine sample-rate conversions compared another 386,944 samples with a maximum difference of 1.50 × 10⁻⁸ or less.
 - The [C++ suite](../validation/README.md) passed 13 release groups and the same 13 with address and undefined-behavior checks. The three threaded player groups passed ThreadSanitizer. Limiter checks covered 336 stress cases. The maximum integrated loudness difference in 18 FFmpeg comparisons was 0.009 LU.
@@ -127,7 +143,7 @@ node validation/check-fx.mjs --sanitizers
 python3 Tests/flac/roundtrip.py
 ```
 
-The first script builds its own fixtures, runs the Swift suite, exchanges portable projects, packages examples and verifies the CLI and web implementations. It leaves the web files, vocal files, diagnostic package and CLI in `dist`. The WASM binary comparison requires a matching compiler and linker. The [codec notes](../Web/codecs/README.md) list the pinned upstream packages for verifying the encoder assets separately.
+The first script builds its own fixtures, runs the Swift suite, exchanges portable projects and aligned ZIP stems, packages examples and verifies the CLI and web implementations. It leaves the web files, vocal files, diagnostic package and CLI in `dist`. The WASM binary comparison requires a matching compiler and linker. The [codec notes](../Web/codecs/README.md) list the pinned upstream packages for verifying the encoder assets separately.
 
 To exercise the browser's own decoders, serve [the browser check](../Web/tests/browser-audio.html) over local HTTP. The following commands stage only the built web resources, test page and starter JSON in a temporary directory. Open `http://127.0.0.1:8021/Web/tests/browser-audio.html` and wait for all three results. Stop the server with Control-C.
 
@@ -150,7 +166,7 @@ validation/check-ios.sh com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M
 validation/check-safari.sh --public
 ```
 
-The Safari script uses the installed iPhone 17 runtime and English UI labels. The `--public` option runs the installation workflow against the public site. Omit it to use the local packaged site. The codec, live processing, input and offline recovery tests always use a loopback server with camera and microphone permissions disabled. No personal Safari profile is used. Set `EBL_SIM_RESULTS` to a fresh absolute directory to retain the UI test bundles.
+The Safari script uses the installed iPhone 17 runtime and English UI labels. It checks that the GitHub and coffee links appear without opening either site during the recording or download tests. The `--public` option runs the installation workflow against the public site. Omit it to use the local packaged site. The codec, live processing, input and offline recovery tests always use a loopback server with camera and microphone permissions disabled. No personal Safari profile is used. Set `EBL_SIM_RESULTS` to a fresh absolute directory to retain the UI test bundles.
 
 To repeat the full Swift suite and keep the test outputs, choose a fresh temporary directory.
 
@@ -159,7 +175,12 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 work="$(mktemp -d)"
 export EBL_CODEC_FIXTURES="$work/inputs"
 export EBL_SNAPSHOT_DIR="$work/previews"
+export EBL_PORTABLE_FIXTURES="$work/projects"
+export EBL_STEM_FIXTURES="$work/stems"
+npm ci --prefix Web/tests --ignore-scripts
 python3 scripts/build-web.py
+node Web/tests/project.mjs
+node Web/tests/session.mjs
 python3 Tests/codecs/generate-fixtures.py "$EBL_CODEC_FIXTURES"
 xcrun swift test -c release -j 2 --scratch-path "$work/swift"
 python3 Tests/codecs/generate-fixtures.py "$EBL_CODEC_FIXTURES" --verify-exports
@@ -170,6 +191,10 @@ node Web/tests/bandlab.mjs
 node Web/tests/recorder.mjs
 node Web/tests/microphones.mjs
 node Web/tests/layers.mjs
+node Web/tests/project.mjs
+node Web/tests/session.mjs
+node Web/tests/arrange.mjs
+node Web/tests/stem-archive.mjs
 node Web/tests/studio.mjs
 node Web/tests/bridge.mjs
 ```

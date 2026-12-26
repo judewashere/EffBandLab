@@ -1,5 +1,7 @@
 # Publishing EffBandLab on GitHub
 
+The main [EffBandLab repository](https://github.com/judewashere/EffBandLab) contains the complete source, build scripts and verification tools for [effbandlab.lol](https://effbandlab.lol). The studio’s **Open source** link opens this repository. The adjacent **Buy me a coffee** link opens the project’s [support page](https://buymeacoffee.com/judealxnder). The studio works offline without either service.
+
 ## Inspect the repository
 
 Use the clean source repository. A local release build can contain large exports and private working files outside Git. Keep these out of the initial commit and every subsequent commit.
@@ -13,7 +15,7 @@ python3 scripts/check-source.py --git
 
 The check compares the Git index and file modes with the source package. It checks the pinned encoder files, archive hashes and notices. It cannot establish ownership, examine past commits or guarantee that all sensitive information was found. Review any changes with `git diff` and `git diff --cached`. Check names and email addresses in commit metadata. Review [the license](../LICENSE), [third-party notes](../THIRD_PARTY.md) and [the demo credits](../README.md#hear-the-vocal-demo) before making a public copy.
 
-## Create the repository
+## Publish your own copy
 
 If this checkout already has a commit on `main` and no remote, sign into [GitHub CLI](https://cli.github.com/) with the intended account. The last command **creates a public repository and uploads the current branch**. Replace `EffBandLab` with `organization/EffBandLab` to publish under an organization you manage.
 

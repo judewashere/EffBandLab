@@ -1,6 +1,6 @@
 # Local builds and distribution
 
-The [web studio](https://effbandlab.nuttypitch64.chatgpt.site) is publicly available over HTTPS without an account. Use Safari’s **Share → Add to Home Screen** on iPhone or **File → Add to Dock** on Mac. The packaged native builds are local. They have no Developer ID or App Store distribution signature. The provisional bundle identifier is `com.effbandlab.studio`. For a signed release, choose an identifier controlled by the developer and set the team in Xcode.
+The [web studio](https://effbandlab.lol) is publicly available over HTTPS without an account. Use Safari’s **Share → Add to Home Screen** on iPhone or **File → Add to Dock** on Mac. The packaged native builds are local. They have no Developer ID or App Store distribution signature. The provisional bundle identifier is `com.effbandlab.studio`. For a signed release, choose an identifier controlled by the developer and set the team in Xcode.
 
 ## Preserve work during an update
 
@@ -25,7 +25,7 @@ The PWA caches static resources and keeps up to two local saves per project when
 | `EffBandLab-Codec-Source.zip` | Corresponding LAME and FFmpeg sources, license texts, bridges, bindings and build notes |
 | `SHA256SUMS` | SHA-256 records for eleven files. Run `shasum -a 256 -c SHA256SUMS` inside `dist` |
 
-The source package excludes user audio, archived research, compiled third-party applications, developer-specific settings, build products and npm test dependencies. The audio encoders include third-party WebAssembly modules. See [codec provenance and licenses](../Web/codecs/README.md). The [vendor directory](../vendor/codec-sources/) contains the two pinned upstream source archives. The [project license](../LICENSE) covers original code and documentation. See [third-party credits](../THIRD_PARTY.md) and [GitHub release steps](GITHUB.md). Review the exact licenses, the availability of corresponding source, replacement and relinking requirements and the intended distribution method before sharing a release. Keep the acknowledgments accessible offline. The hosted edition offers the corresponding [codec sources](https://effbandlab.nuttypitch64.chatgpt.site/codec-source.zip) in the export dialog. [Source details](CODEC-SOURCE.md) list exact archives, build scripts and checksums.
+The source package excludes user audio, archived research, compiled third-party applications, developer-specific settings, build products and npm test dependencies. The audio encoders include third-party WebAssembly modules. See [codec provenance and licenses](../Web/codecs/README.md). The [vendor directory](../vendor/codec-sources/) contains the two pinned upstream source archives. The [project license](../LICENSE) covers original code and documentation. See [third-party credits](../THIRD_PARTY.md) and [GitHub release steps](GITHUB.md). Review the exact licenses, the availability of corresponding source, replacement and relinking requirements and the intended distribution method before sharing a release. Keep the acknowledgments accessible offline. The hosted edition offers the corresponding [codec sources](https://effbandlab.lol/codec-source.zip) in the export dialog. [Source details](CODEC-SOURCE.md) list exact archives, build scripts and checksums.
 
 ## Rebuild on macOS
 
@@ -54,7 +54,7 @@ The app has a microphone usage description and the sandbox audio input entitleme
 
 Open `EffBandLab.xcodeproj`, select **EffBandLab iOS**, select a signing team and choose an iOS 17 or later destination. The iOS version uses a private, in-memory WebKit context for MP3 and AAC encoding. Its bundled scripts receive sample blocks through [callAsyncJavaScript](https://developer.apple.com/documentation/webkit/wkwebview/callasyncjavascript(_:arguments:in:contentworld:)). ALAC uses JavaScriptCore directly. No webpage or encoder is fetched to render audio. The microphone purpose string is bundled for both Apple targets. iOS asks for access only on **Find microphones** or **Start recording**. When a preference is set, the input must match it before recording. An interruption ends capture. The app has no background recording mode.
 
-The unsigned device and simulator builds included the icon catalog, local encoder resources and demo FLAC. The iOS 26.5 iPhone 17 and iPad Pro 13-inch simulators ran recording setup and cancellation, microphone picker, demo, preset import and recall workflows. An app-hosted test checked the iOS encoders against the four macOS masters. Run `validation/check-ios.sh` after the codec checks for a repeat on a new disposable simulator. The run also writes a project to the simulator’s local Files folder and tests [restoring it after relaunch](PROJECTS.md#on-iphone-and-ipad-with-the-native-app). This requires XcodeGen and a compatible simulator runtime. No physical device, signed archive or App Store distribution was tested. No installable iOS package is included.
+The unsigned device and simulator builds included the icon catalog, local encoder resources and demo FLAC. The iOS 26.5 iPhone 17 and iPad Pro 13-inch simulators exercised recording setup and cancellation, the microphone picker, demo, preset import and recall, tempo and timeline editing, backup restore and round-trip stem ZIPs through Files. An app-hosted test checked the iOS encoders against the four macOS masters. Run `validation/check-ios.sh` after the codec checks for a repeat on a new disposable simulator. The run also writes a project to the simulator’s local Files folder and tests [restoring it after relaunch](PROJECTS.md#on-iphone-and-ipad-with-the-native-app). This requires XcodeGen and a compatible simulator runtime. No physical device, signed archive or App Store distribution was tested. No installable iOS package is included.
 
 Before a release, repeat the [device checks](VERIFICATION.md#live-device-checks) and validate the archive in Xcode. Apple documents the [Team ID](https://developer.apple.com/help/glossary/team-id/), [TestFlight](https://developer.apple.com/testflight/) and [App Store submission](https://developer.apple.com/app-store/submitting/) workflows.
 
@@ -71,6 +71,8 @@ For a dedicated Sites checkout, use the following command. An optional second di
 ```sh
 python3 scripts/stage-site.py "$SITE_CHECKOUT"
 ```
+
+The **Open source** and **Buy me a coffee** links point to [GitHub](https://github.com/judewashere/EffBandLab) and the [support page](https://buymeacoffee.com/judealxnder). Neither service is needed at startup. Importing a ZIP of stems or a group of local audio files runs on the device.
 
 On the hosted page, reviewing a public share link makes a request to the BandLab FX preset endpoint. Credentials, redirects and referrer forwarding are disabled. BandLab may restrict access or change its API. A compatible pasted JSON preset converts locally. No EffBandLab account, audio upload service or background sync is involved.
 

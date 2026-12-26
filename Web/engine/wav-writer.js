@@ -16,14 +16,14 @@ function ditherGenerator() {
   return () => uniform() - uniform();
 }
 
-// Stereo RIFF/WAVE, PCM16/24 or float32. No extra dither on float output.
-export function writeWav(audio, bits = 24, progress) {
+// Shared RIFF prefix for normal exports and blockwise, aligned stems.
+export function wavHeader(frames, sampleRate, bits) {
   if (![16, 24, 32].includes(bits)) throw new RangeError('Choose 16, 24 or 32 bits.');
-  const { left, right, sampleRate } = channels(audio);
   const rate = Math.round(sampleRate), block = bits / 4;
-  const size = left.length * block;
-  if (size > 0xffff0000) throw new RangeError('This track is too long for a WAV file.');
-  const data = new DataView(new ArrayBuffer(44 + size));
+  const size = frames * block;
+  if (!Number.isSafeInteger(frames) || frames < 1 || size > 0xffff0000)
+    throw new RangeError('Invalid WAV length.');
+  const data = new DataView(new ArrayBuffer(44));
   let at = 0;
   const u16 = value => { data.setUint16(at, value, true); at += 2; };
   const u32 = value => { data.setUint32(at, value, true); at += 4; };
@@ -31,6 +31,16 @@ export function writeWav(audio, bits = 24, progress) {
   tag('RIFF'); u32(36 + size); tag('WAVE'); tag('fmt '); u32(16);
   u16(bits === 32 ? 3 : 1); u16(2); u32(rate); u32(rate * block); u16(block); u16(bits);
   tag('data'); u32(size);
+  return new Uint8Array(data.buffer);
+}
+
+// Stereo RIFF/WAVE, PCM16/24 or float32. No extra dither on float output.
+export function writeWav(audio, bits = 24, progress) {
+  const {left, right, sampleRate} = channels(audio);
+  const header = wavHeader(left.length,sampleRate,bits);
+  const data = new DataView(new ArrayBuffer(44 + left.length * bits / 4));
+  new Uint8Array(data.buffer).set(header);
+  let at = 44;
   const dither = ditherGenerator();
   const scale = bits === 16 ? 32768 : 8388608;
   function sample(x) {

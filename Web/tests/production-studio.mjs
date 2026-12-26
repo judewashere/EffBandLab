@@ -8,6 +8,8 @@ export async function productionChecks({$, click, input, idle, until, save, cont
   const traffic = [], sources = [], nodes = [], monitors = [];
   let mixer, id, plan;
   const previous = globalThis.AudioWorkletNode, post = Worker.prototype.postMessage;
+  const priorAudio = {createGain:context.createGain,createBuffer:context.createBuffer,
+    createBufferSource:context.createBufferSource};
   Worker.prototype.postMessage = function(message, transfer) {
     traffic.push(message.op);
     return post.call(this,message,transfer);
@@ -298,5 +300,6 @@ export async function productionChecks({$, click, input, idle, until, save, cont
     window.dispatchEvent(new window.Event('pagehide'));
     Worker.prototype.postMessage = post;
     globalThis.AudioWorkletNode = previous;
+    Object.assign(context,priorAudio);
   }
 }

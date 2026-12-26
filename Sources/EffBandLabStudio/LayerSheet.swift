@@ -63,8 +63,15 @@ struct LayerSheet: View {
         .onChange(of: project.active, initial: true) { _, _ in updateStart() }
         .onChange(of: project.selected?.offset) { _, _ in updateStart() }
         .sheet(isPresented: $rack) { FXRackSheet(studio: studio, bus: .track) }
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.audio] + ExportDocument.readableContentTypes) {
-            do { studio.arrange(.add(.file(try $0.get()))) }
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.audio, .zip] + ExportDocument.readableContentTypes,
+                      allowsMultipleSelection: true) {
+            do {
+                let files = try $0.get()
+                guard let first = files.first else { return }
+                if files.count > 1 || first.pathExtension.lowercased() == "zip" {
+                    route(.importTracks(files))
+                } else { studio.arrange(.add(.file(first))) }
+            }
             catch {
                 if (error as? CocoaError)?.code != .userCancelled { studio.error = error.localizedDescription }
             }
@@ -86,6 +93,7 @@ struct LayerSheet: View {
                 Text("Layers").font(.title2.bold())
                 Text("\(project.layers.count)/\(Arrangement.limit)").readout().foregroundStyle(Ink.sub)
                 Spacer()
+                GuideButton(topic: .layers, iconOnly: true)
                 Button { studio.undoRecording() } label: {
                     Image(systemName: "arrow.uturn.backward").frame(width: 36, height: 36)
                 }.buttonStyle(.plain).disabled(studio.previousRecording == nil)
@@ -104,6 +112,8 @@ struct LayerSheet: View {
                         .frame(maxWidth: .infinity)
                 }.buttonStyle(ActionButton(compact: true)).accessibilityIdentifier("layers.record")
             }.disabled(project.full)
+            StemImportButton { route(.importTracks([])) }
+                .disabled(project.full).accessibilityIdentifier("layers.import")
         }.padding(15).background(Ink.panel)
     }
 
@@ -185,6 +195,9 @@ struct LayerSheet: View {
                     Label("Sampler", systemImage: "pianokeys").frame(maxWidth: .infinity)
                 }.accessibilityIdentifier("layers.sampler")
             }.buttonStyle(ActionButton(compact: true))
+            Button { route(.timeline) } label: {
+                Label("Edit timeline", systemImage: "scissors").frame(maxWidth: .infinity)
+            }.buttonStyle(ActionButton(compact: true)).accessibilityIdentifier("layers.timeline")
             Rule()
             HStack {
                 Text("Start frame").font(.callout.weight(.medium))

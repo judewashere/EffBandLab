@@ -25,7 +25,9 @@ python3 Tests/codecs/generate-fixtures.py "$EBL_CODEC_FIXTURES"
 # Start with a web project, pass it through Swift, then open Apple's own
 # fixture in the web reader and in the complete studio below.
 export EBL_PORTABLE_FIXTURES="$work/projects"
+export EBL_STEM_FIXTURES="$work/stems"
 node Web/tests/project.mjs
+node Web/tests/session.mjs
 xcrun swift test -c release -j 2 --scratch-path "$work/swift" "$@"
 python3 Tests/codecs/generate-fixtures.py "$EBL_CODEC_FIXTURES" --verify-exports
 python3 Tests/codecs/package-examples.py "$EBL_CODEC_FIXTURES"
@@ -46,6 +48,9 @@ node Web/tests/layers.mjs
 node Web/tests/live.mjs
 node Web/tests/live-resample.mjs
 node Web/tests/sampler.mjs
+node Web/tests/session.mjs
+node Web/tests/stem-archive.mjs
+node Web/tests/arrange.mjs
 node Web/tests/project.mjs
 node Web/tests/recovery.mjs
 node Web/tests/studio.mjs

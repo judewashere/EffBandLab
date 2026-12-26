@@ -1,3 +1,5 @@
+import { crc } from './checksum.js';
+import { defaultTempo, checkedTempo } from './tempo.js';
 import { restorePreset } from '../presets.js';
 
 // EBLPROJ1 is a bounded UTF-8 manifest followed by unpadded, little-endian
@@ -8,16 +10,6 @@ const signature = utf8.encode('EBLPROJ1');
 const prefix = 16, maxManifest = 512 * 1024, chunk = 131072;
 const mime = 'application/octet-stream';
 const littleEndian = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
-const crcTable = Uint32Array.from({length:256}, (_, i) => {
-  for (let bit = 0; bit < 8; bit++) i = i & 1 ? (i >>> 1) ^ 0xedb88320 : i >>> 1;
-  return i;
-});
-function crc(bytes, previous = 0) {
-  let n = ~previous;
-  for (let i = 0; i < bytes.length; ++i) n = (n >>> 8) ^ crcTable[(n ^ bytes[i]) & 255];
-  return ~n >>> 0;
-}
-
 function requireValid(ok, reason = 'Invalid project data.') {
   if (!ok) throw new Error(reason);
 }
@@ -80,9 +72,13 @@ function checkJSON(text, value) {
 
 function validate(m, limit) {
   const top = ['format','version','name','rate','active','dryGain','controls','fxBypass','layers','sources'];
+  if (m?.version === 2) {
+    top.push('tempo');
+    checkedTempo(m.tempo);
+  }
   const ref = m && Object.hasOwn(m, 'reference');
   fields(m, ref ? [...top,'reference'] : top);
-  requireValid(m.format === 'effbandlab.project' && m.version === 1, 'Unsupported project version.');
+  requireValid(m.format === 'effbandlab.project' && [1,2].includes(m.version), 'Unsupported project version.');
   requireValid(validName(m.name) && rate(m.rate) && within(m.dryGain, -20, 20) && flag(m.fxBypass));
   requireValid(list(m.layers, 1, 8) && list(m.sources, 1, 9) && integer(m.active, 0, m.layers.length - 1));
   // Reuse precisely the same profile, effect and opcode validation as presets.
@@ -124,7 +120,7 @@ function validate(m, limit) {
 // Capture mutable controls before the first asynchronous read. Channel views
 // are immutable throughout the mixer, sampler and history. Their identity is
 // sufficient even if a title or another piece of track metadata changes.
-function snapshotOf({project, active, controls, fxBypass, dryGain, reference}) {
+function snapshotOf({project, active, controls, fxBypass, dryGain, reference, tempo = defaultTempo}) {
   requireValid(list(project?.items, 1, 8), 'Choose a project with one to eight layers.');
   const tracks = [], sources = [];
   function add(track) {
@@ -150,6 +146,9 @@ function snapshotOf({project, active, controls, fxBypass, dryGain, reference}) {
   }));
   const manifest = {format:'effbandlab.project', version:1, name:title(project.name, 'Untitled'), rate:project.rate,
     active, dryGain, controls, fxBypass, layers, sources};
+  // Keep the exact v1 representation for a session using the default grid.
+  const grid = checkedTempo(tempo);
+  if (grid !== defaultTempo) { manifest.version = 2; manifest.tempo = grid; }
   if (reference != null) manifest.reference = {source:add(reference), name:title(reference.title, 'Reference')};
   return {manifest, tracks};
 }
@@ -320,6 +319,7 @@ export function createProjectCodec(frameLimit) {
     });
     const {name, rate, active, controls, fxBypass, dryGain} = m;
     const snapshot = {project:{name, rate, items}, active, controls, fxBypass, dryGain};
+    if (m.version === 2) snapshot.tempo = checkedTempo(m.tempo);
     if (m.reference) snapshot.reference = {...tracks[m.reference.source], title:m.reference.name};
     // Only expose source identities after the entire file passed validation.
     // IndexedDB can map verified slices back to its existing object keys.

@@ -26,6 +26,10 @@ The command-line program can invoke an installed FFmpeg executable. That externa
 
 The EQ uses biquad designs from Robert Bristow-Johnson’s [Audio EQ Cookbook](https://www.w3.org/TR/audio-eq-cookbook/). Metering follows the methods identified in [ITU-R BS.1770](https://www.itu.int/rec/R-REC-BS.1770/en) and [EBU Tech 3342](https://tech.ebu.ch/publications/tech3342). The lab uses Paul Kellet’s filtered-noise approximation to generate a pink test signal. See the [measurement notes](validation/README.md) for coverage and limitations. FLAC uses [RFC 9639](https://www.rfc-editor.org/rfc/rfc9639.html). [Apple’s ALAC format materials](https://macosforge.github.io/alac/) informed the container and lossless audio work.
 
+## GitHub mark
+
+The white Invertocat beside the open-source label comes from the [GitHub Brand Toolkit](https://brand.github.com/foundations/logo). The mark belongs to GitHub. It does not imply endorsement.
+
 ## Interoperability
 
-EffBandLab is an independent project. BandLab is a third-party service. No affiliation or endorsement is implied. The optional importer reads public preset settings or user-supplied JSON and translates supported effects to local processors. Use material you have permission to share. No user account, access token, third-party application binary or private music session is part of this repository.
+EffBandLab is an independent project. BandLab is a third-party service. No affiliation or endorsement is implied. The track importer reads audio files and stems ZIPs selected on your device. The separate FX importer reads public preset settings or user-supplied JSON and translates supported effects to local processors. Use material you have permission to share. No user account, access token, third-party application binary or private music session is part of this repository.

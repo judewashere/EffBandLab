@@ -1,6 +1,8 @@
 // Test the file actually shipped to users. A DOM emulates dialogs, the audio
 // output and downloads. The bundled processor, Blob worker and encoders are real.
 import 'fake-indexeddb/auto';
+import {sessionChecks} from './session-studio.mjs';
+import {arrangeChecks} from './arrange-studio.mjs';
 import {mixerChecks} from './mixer-studio.mjs';
 import {backupChecks} from './backup-studio.mjs';
 import {productionChecks} from './production-studio.mjs';
@@ -60,7 +62,8 @@ const downloads = [];
 window.HTMLAnchorElement.prototype.click = function () {
   downloads.push({name: this.download, blob: urls.get(this.href)});
 };
-for (const id of ['save', 'presetDialog', 'replaceMix', 'capture', 'sampler', 'sampleConfirm', 'backupDialog']) {
+for (const dialog of document.querySelectorAll('dialog')) {
+  const id = dialog.id;
   $(id).showModal = () => { $(id).open = true; };
   $(id).close = value => {
     if (value !== undefined) $(id).returnValue = value;
@@ -82,7 +85,7 @@ const takes = [];
 const node = () => ({connect() {}, disconnect() {}});
 // A virtual mono stream exercises the shipped layer flow. No permission or
 // physical input is used. browser-audio.html covers the real audio thread.
-let micTrack, port, micRequests = 0;
+let micTrack, port, micConfig, micRequests = 0;
 const micAudio = Float32Array.from({length:36000},(_,i)=>.1*Math.sin(i*.03));
 Object.defineProperty(navigator,'mediaDevices',{value:{
   async getUserMedia() {
@@ -92,8 +95,9 @@ Object.defineProperty(navigator,'mediaDevices',{value:{
   }
 },configurable:true});
 globalThis.AudioWorkletNode = class {
-  constructor(ctx,name) {
+  constructor(ctx,name,options) {
     assert.equal(name,'eff-microphone');
+    micConfig = options.processorOptions;
     this.port = port = {close(){},postMessage(data){
       if(data.stop)queueMicrotask(()=>this.onmessage?.({data:'end'}));
     }};
@@ -113,7 +117,7 @@ globalThis.AudioContext = class {
   }
   createAnalyser() { return {...node(), getFloatTimeDomainData(buffer) { buffer.fill(.25); }}; }
   createBuffer(n, frames, rate) {
-    assert.equal(n, 2);
+    assert(n===2 || n===1);
     return {frames, rate, copyToChannel(x, i) { assert.equal(x.length, frames); this[i] = x; }};
   }
   createBufferSource() {
@@ -182,6 +186,54 @@ try {
   runInThisContext($('offline').textContent, {filename: 'EffBandLab.html'});
   await until(() => !$('demo').disabled || !$('message').hidden, 'boot');
   assert.ok($('message').hidden, $('message').textContent);
+  assert.equal(document.querySelector('link[rel="canonical"]').href, 'https://effbandlab.lol/');
+  assert.equal(document.querySelector('meta[property="og:url"]').content, 'https://effbandlab.lol/');
+  assert.equal($('originHelp').hidden, true, 'An offline file has no production origin');
+  for (const area of ['drop', 'save', 'backupReady', 'stems']) {
+    const links = $(area).querySelector('.studioLinks');
+    const source = links.querySelector('a.sourceNote');
+    assert.equal(source.textContent.trim(), 'Open source');
+    assert.equal(source.href, 'https://github.com/judewashere/EffBandLab');
+    assert.equal(source.getAttribute('aria-label'), 'Open source on GitHub');
+    assert.equal(source.target, '_blank');
+    assert.ok(source.relList.contains('noreferrer') && source.relList.contains('noopener'));
+    assert.equal(source.hasAttribute('download'), false);
+    assert.equal(source.nextElementSibling, links.querySelector('a.coffee'));
+    assert.equal(links.querySelector('.sourceNote svg').getAttribute('aria-label'), 'GitHub');
+    assert.equal(links.querySelector('.sourceNote use').getAttribute('href'), '#i-github');
+    const coffee = links.querySelector('a.coffee');
+    assert.equal(coffee.textContent.trim(), 'Buy me a coffee');
+    assert.equal(coffee.href, 'https://buymeacoffee.com/judealxnder');
+    assert.equal(coffee.target, '_blank');
+    assert.ok(coffee.relList.contains('noreferrer') && coffee.relList.contains('noopener'));
+    assert.equal(coffee.hasAttribute('download'), false);
+  }
+  assert.equal(downloads.length, 0, 'Support and license links never start downloads on load');
+  click('showGuide');
+  assert($('guideDialog').open);
+  const topics = [...$('guideTopics').querySelectorAll('button')];
+  assert(topics.length >= 17);
+  for (const button of topics) {
+    button.click();
+    assert.equal($('guideTopicTitle').textContent,button.textContent);
+    assert($('guideSteps').children.length >= 2);
+    assert($('guideNote').textContent.length > 20);
+    click('guideBack');
+  }
+  input('guideSearch','crossfade');
+  assert($('guide-timeline'));
+  input('guideSearch','unknown guide query 111');
+  assert(!$('guideEmpty').hidden);
+  input('guideSearch','metronome');
+  click('guide-tempo');
+  click('guideAction');
+  assert($('tempoDialog').open && !$('guideDialog').open);
+  click('cancelTempo');
+  document.dispatchEvent(new window.KeyboardEvent('keydown',{key:'?'}));
+  assert($('guideDialog').open);
+  click('closeGuide');
+  assert.equal(micRequests,0);
+  console.log('Offline guide search, all topic steps, keyboard opening and tempo shortcut passed.');
   assert.equal($('profiles').children.length, 8);
   assert.equal($('picker').options.length, 8);
   assert.equal($('export').disabled, true);
@@ -552,7 +604,10 @@ try {
   console.log('Synthetic microphone take entered a live mix at the exact playhead and soloed with silent padding.');
   await productionChecks({$, click, input, idle, until, save, context, downloads, storage});
   await backupChecks({$,click,input,load,save,until,idle,downloads,storage});
-  assert.equal(micRequests,1,'The sampler or backup requested a microphone');
+  await arrangeChecks({$,click,input,load,until,idle,downloads});
+  assert.equal(micRequests,1,'The sampler, timeline or backup requested a microphone');
+  await sessionChecks({$,click,input,load,until,idle,downloads,takes,context,
+    mic:()=>({port,config:micConfig,track:micTrack})});
   assert.deepEqual(failures,[]);
 } finally {
   for (const thread of threads) await thread.terminate();
