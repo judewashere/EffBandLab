@@ -46,7 +46,7 @@ xcodebuild -quiet -project EffBandLab.xcodeproj -scheme SimulatorChecks \
 xcrun xcresulttool get test-results summary --path "$work/Test.xcresult" | python3 -c '
 import json, sys
 report = json.load(sys.stdin)
-if report["result"] != "Passed" or report["passedTests"] != 3 or report["totalTestCount"] != 3:
+if report["result"] != "Passed" or report["passedTests"] != 4 or report["totalTestCount"] != 4:
     raise SystemExit(report)
-print("Passed iOS recording setup, microphone selection, demo, BandLab preset import, live inserts, layers, sampler, project recovery, four byte-identical Mac exports and mono MP3 alignment.")
+print("Passed iOS recording setup, microphone selection, demo, BandLab preset import, live inserts, layers, sampler, local snapshots, Files backup and restore after relaunch, four byte-identical Mac exports and mono MP3 alignment.")
 '

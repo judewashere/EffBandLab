@@ -7,7 +7,10 @@ import UniformTypeIdentifiers
 final class ProjectFile: Transferable, Sendable {
     static let type = UTType(exportedAs: "com.effbandlab.project", conformingTo: .data)
     static var transferRepresentation: some TransferRepresentation {
+        // The system builds its file wrapper before it applies the save panel's
+        // default name. Give the transfer its own nonempty leaf name.
         FileRepresentation(exportedContentType: type) { item in SentTransferredFile(item.url) }
+            .suggestedFileName { $0.url.lastPathComponent }
     }
 
     let url: URL

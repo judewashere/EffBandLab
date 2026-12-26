@@ -14,12 +14,18 @@ Finish an overdub or keyboard take and **add it to the mix**. Apply any sampler 
 | Recover a local copy | **Restore** for the latest or **Previous** for the one before it | Choose the snapshot by title and time |
 | Remove local saves | **Delete** next to that project, then confirm | **Clear snapshots**, then confirm |
 
-### On iPhone
+### On iPhone with the web app
 
 1. To save from the [Home Screen app](previews/web-app-backups.png), tap **Download backup**. If a preview appears, tap **Open in… → Save to Files**. Pick a location, then **Save**. The file can have a generic document icon. Keep the `.eblproj` extension.
 2. To restore, open **Backups → Open backup**, choose **Choose File** if prompted, and [browse to your file](previews/web-backup-picker.png). Open the studio first rather than relying on a file preview to launch it.
 3. Verify the [project name, layer count and sample rate](previews/web-backup-review.png). If you need to save the current mix first, cancel the review and download it. Choose **Restore project** to replace the current mix.
 4. Check the layer list. You can solo a track, move its inserts, or choose the master and export another version.
+
+### On iPhone and iPad with the native app
+
+1. Choose **Backups → Save project backup**. In Files, pick a destination and tap **Save**. Check the [saved filename](previews/iphone-file-saved.png) in Backups before closing. For protection if the device is lost, choose a location that you can also access elsewhere.
+2. After reopening the app, choose **Backups → Restore project from Files**. You can do this with the studio empty. In the [file picker](previews/iphone-file-picker.png), select the `.eblproj` file.
+3. Check the [layer list and settings](previews/iphone-file-review.png), then tap **Restore project**. If a mix is open, the app asks before replacing it. The [restored project](previews/iphone-file-restored.png) is editable. The file you selected stays unchanged.
 
 ### Local storage
 

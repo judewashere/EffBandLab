@@ -70,6 +70,14 @@ def check_app():
         purpose = plistlib.loads((ROOT / 'Apple/Info.plist').read_bytes())['NSMicrophoneUsageDescription']
         require(purpose.strip() and info.get('NSMicrophoneUsageDescription') == purpose,
                 'Mac recorder has no usage description')
+        project_type = 'com.effbandlab.project'
+        require(any(project_type in doc.get('LSItemContentTypes', [])
+                    for doc in info.get('CFBundleDocumentTypes', [])),
+                'Project backups are missing from the app document types')
+        require(any(item.get('UTTypeIdentifier') == project_type
+                    and 'eblproj' in item.get('UTTypeTagSpecification', {}).get('public.filename-extension', [])
+                    for item in info.get('UTExportedTypeDeclarations', [])),
+                'The app must register the .eblproj extension')
         signed = plistlib.loads(capture('codesign', '-d', '--entitlements', '-', '--xml', restored))
         expected = plistlib.loads((ROOT / 'Apple/Local.entitlements').read_bytes())
         require(signed == expected, 'Unexpected local sandbox entitlements')

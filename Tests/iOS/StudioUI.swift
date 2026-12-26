@@ -158,4 +158,63 @@ final class StudioUI: XCTestCase {
         XCTAssertTrue(app.buttons["Credits and licenses"].waitForExistence(timeout: 6))
         shot("07-Export")
     }
+
+    #if targetEnvironment(simulator)
+    // The simulator is created solely for this test suite. Test the system
+    // Files picker too. A local snapshot never crosses the transfer boundary.
+    func testPortableProjectAfterRelaunch() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let location = app.buttons.matching(NSPredicate(format: "label IN %@", ["On My iPhone", "On My iPad"])).firstMatch
+        func shot(_ label: String) {
+            let take = XCTAttachment(screenshot: app.screenshot())
+            take.name = label
+            take.lifetime = .keepAlways
+            add(take)
+        }
+        func button(_ label: String) -> XCUIElement { app.buttons[label].firstMatch }
+        func tap(_ label: String) {
+            let target = button(label)
+            XCTAssertTrue(target.waitForExistence(timeout: 12), "Missing \(label)")
+            XCTAssertTrue(target.wait(for: \.isEnabled, toEqual: true, timeout: 15), "Disabled \(label)")
+            target.tap()
+        }
+        app.launch()
+        tap("Try vocal demo")
+        let ready = button("Export master")
+        XCTAssertTrue(ready.wait(for: \.isEnabled, toEqual: true, timeout: 20))
+        tap("backup.open")
+        tap("backup.save")
+        let save = button("Save")
+        XCTAssertTrue(save.waitForExistence(timeout: 15))
+        if !save.isEnabled && location.exists && location.isHittable { location.tap() }
+        shot("08-SaveToFiles")
+        tap("Save")
+        XCTAssertTrue(save.waitForNonExistence(timeout: 12))
+        XCTAssertTrue(app.descendants(matching: .any)["backup.success"].firstMatch.waitForExistence(timeout: 10))
+        shot("09-FileSaved")
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(button("Try vocal demo").waitForExistence(timeout: 15))
+        tap("backup.open")
+        tap("backup.restore")
+        if button("Browse").waitForExistence(timeout: 3) && button("Browse").isHittable { tap("Browse") }
+        if location.waitForExistence(timeout: 2) && location.isHittable { location.tap() }
+        let project = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH 'A Dream Within a Dream'")).firstMatch
+        XCTAssertTrue(project.waitForExistence(timeout: 10))
+        XCTAssertTrue(project.isHittable && project.isEnabled)
+        shot("10-FilePicker")
+        project.tap()
+        XCTAssertTrue(button("backup.confirm").waitForExistence(timeout: 15))
+        shot("11-FileReview")
+        tap("backup.confirm")
+        XCTAssertTrue(button("backup.confirm").waitForNonExistence(timeout: 20))
+        XCTAssertTrue(ready.wait(for: \.isEnabled, toEqual: true, timeout: 20))
+        let voice = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "A Dream Within a Dream"))
+        XCTAssertTrue(voice.firstMatch.waitForExistence(timeout: 6))
+        shot("12-FileRestored")
+    }
+    #endif
 }
